@@ -1,98 +1,191 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import React from 'react';
+import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { colors } from '@/constants/colors';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome to Smart Wardrobe!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  return (
+    <View style={styles.container}>
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView 
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header Area */}
+          <View style={styles.header}>
+            <Text style={styles.greeting}>Welcome back 👋</Text>
+            <Text style={styles.subtitle}>What are you wearing today?</Text>
+          </View>
+
+          {/* Stat Summary Cards */}
+          <View style={styles.statsRow}>
+            {/* Wardrobe Items Card */}
+            <View style={styles.statCard}>
+              <View style={[styles.iconCircle, styles.primaryIconCircle]}>
+                <Ionicons name="shirt" size={20} color={colors.primary} />
+              </View>
+              <Text style={styles.statValue}>0</Text>
+              <Text style={styles.statLabel}>Wardrobe Items</Text>
+            </View>
+
+            {/* Outfits Generated Card */}
+            <View style={styles.statCard}>
+              <View style={[styles.iconCircle, styles.secondaryIconCircle]}>
+                <Ionicons name="sparkles" size={20} color={colors.secondary} />
+              </View>
+              <Text style={styles.statValue}>0</Text>
+              <Text style={styles.statLabel}>Outfits Generated</Text>
+            </View>
+          </View>
+
+          {/* Quick Action Buttons */}
+          <View style={styles.actionsContainer}>
+            <Text style={styles.sectionTitle}>Quick Actions</Text>
+            
+            {/* Primary Button: Add New Item */}
+            <TouchableOpacity 
+              style={styles.primaryButton}
+              onPress={() => router.push('/add-item')}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="camera-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+              <Text style={styles.primaryButtonText}>Add New Item</Text>
+            </TouchableOpacity>
+
+            {/* Secondary Button: Generate Outfit */}
+            <TouchableOpacity 
+              style={styles.secondaryButton}
+              onPress={() => console.log('Generate Outfit pressed')}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="sparkles-outline" size={22} color={colors.secondary} style={styles.buttonIcon} />
+              <Text style={styles.secondaryButtonText}>Generate Outfit</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 24,
+    paddingTop: 16,
+  },
+  header: {
+    marginBottom: 32,
+  },
+  greeting: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    fontSize: 16,
+    marginTop: 6,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 36,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  iconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  primaryIconCircle: {
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+  },
+  secondaryIconCircle: {
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+  },
+  statValue: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    lineHeight: 38,
+  },
+  statLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
+    color: colors.textSecondary,
+  },
+  actionsContainer: {
+    gap: 14,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 4,
+    color: colors.textPrimary,
+  },
+  primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.secondary,
+    backgroundColor: 'rgba(124, 62, 237, 0.02)',
+  },
+  secondaryButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.secondary,
+  },
+  buttonIcon: {
+    marginRight: 8,
   },
 });
