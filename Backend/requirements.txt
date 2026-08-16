@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+asyncpg
+pgvector
+supabase
+python-dotenv
+pydantic[email]
+rembg
+pillow
+google-genai
+sentence-transformers
+torch
+python-multipart

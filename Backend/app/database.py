@@ -1,0 +1,43 @@
+import os
+from dotenv import load_dotenv
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.orm import declarative_base
+from supabase import create_client, Client
+
+# Load environment variables from .env file (if present)
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL environment variable is not set in backend/.env")
+if not SUPABASE_URL:
+    raise ValueError("SUPABASE_URL environment variable is not set in backend/.env")
+if not SUPABASE_KEY:
+    raise ValueError("SUPABASE_KEY environment variable is not set in backend/.env")
+
+# Initialize async engine for PostgreSQL
+engine = create_async_engine(DATABASE_URL, echo=True)
+
+# Create an async session class for database transactions
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+# Declarative base class for models
+Base = declarative_base()
+
+# Initialize Supabase client
+supabase_client: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# Dependency to get db session in FastAPI routes
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+        finally:
+            await session.close()
