@@ -30,17 +30,17 @@ export interface ClothingItemFilters {
   user_id?: string;
 }
 
-// Configurable API base URL with smart fallback for Android emulators vs iOS/Web
+// Configurable API base URL with smart fallback for mobile devices vs Web
 const getBaseUrl = (): string => {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
-  // Android emulator uses 10.0.2.2 to access host machine's localhost
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:8000/api';
+  // If running in browser / web
+  if (Platform.OS === 'web') {
+    return 'http://localhost:8000/api';
   }
-  // Default to localhost for iOS simulator, web browser, and local dev
-  return 'http://localhost:8000/api';
+  // Physical mobile device connected via Hotspot / Local Network
+  return 'http://10.216.110.126:8000/api';
 };
 
 export const API_BASE_URL = getBaseUrl();

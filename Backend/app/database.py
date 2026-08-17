@@ -32,6 +32,8 @@ engine = create_async_engine(
         "ssl": ssl_context,
         "timeout": 30,
         "command_timeout": 30,
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
     },
     pool_pre_ping=True,
     pool_recycle=300,

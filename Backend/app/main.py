@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from app.database import get_db
 from app.api import clothes_crud
+from app.routers.clothes import router as clothes_router
 
 app = FastAPI(title="Smart Wardrobe API")
 
@@ -18,6 +19,7 @@ app.add_middleware(
 
 # Register API routers
 app.include_router(clothes_crud.router, prefix="/api")
+app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
 
 @app.get("/")
 async def root():
@@ -45,3 +47,4 @@ async def health_db(db: AsyncSession = Depends(get_db)):
             status_code=500,
             detail=f"Database connection check failed: {str(e)}"
         )
+
