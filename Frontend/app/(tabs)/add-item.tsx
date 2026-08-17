@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Image,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { useImagePicker } from '@/hooks/use-image-picker';
@@ -7,12 +16,13 @@ import { ImagePickerModal } from '@/components/image-picker-modal';
 import { AiProcessingModal } from '@/components/ai-processing-modal';
 import { ClothingPreviewModal } from '@/components/clothing-preview-modal';
 import { analyzeClothingImage, ClothingAnalysisResponse } from '@/services/clothing-api';
+import { createClothingItem } from '@/services/clothesApi';
 
 export default function AddItemScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<ClothingAnalysisResponse | null>(null);
-  
+
   const {
     selectedImageUri,
     pickImageFromGallery,
@@ -22,15 +32,14 @@ export default function AddItemScreen() {
 
   const handleAddItem = async () => {
     if (!selectedImageUri) return;
-    
+
     setIsAdding(true);
     try {
       console.log('Starting client upload and analysis pipeline...');
       const result = await analyzeClothingImage(selectedImageUri);
-      
+
       console.log('Garment analyzed successfully:', result);
       setAnalysisResult(result);
-      
     } catch (error: any) {
       console.error('Failed to analyze item:', error);
       Alert.alert(
@@ -42,21 +51,46 @@ export default function AddItemScreen() {
     }
   };
 
-  const handleConfirmSave = (editedName: string) => {
-    Alert.alert(
-      'Item Saved! 👗',
-      `"${editedName}" has been successfully added to your closet.`,
-      [
-        {
-          text: 'Awesome',
-          style: 'default',
-          onPress: () => {
-            setAnalysisResult(null);
-            clearSelectedImage();
-          }
-        }
-      ]
-    );
+  const handleConfirmSave = async (editedName: string) => {
+    if (!analysisResult) return;
+
+    setIsAdding(true);
+    try {
+      console.log('Sending save request to PostgreSQL database...');
+      await createClothingItem({
+        name: editedName || analysisResult.name,
+        category: analysisResult.category,
+        color_hex: analysisResult.color_hex,
+        season: analysisResult.season,
+        style_tags: analysisResult.style_tags,
+        image_url: analysisResult.image_url,
+        is_in_closet: true,
+        embedding: analysisResult.embedding,
+      });
+
+      Alert.alert(
+        'Item Saved! 👗',
+        `"${editedName || analysisResult.name}" has been successfully added to your closet.`,
+        [
+          {
+            text: 'Awesome',
+            style: 'default',
+            onPress: () => {
+              setAnalysisResult(null);
+              clearSelectedImage();
+            },
+          },
+        ]
+      );
+    } catch (error: any) {
+      console.error('Failed to save item to database:', error);
+      Alert.alert(
+        'Failed to Save ❌',
+        error.message || 'An error occurred while saving the item to the database. Please check your database connection.'
+      );
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   const handleDiscardRetake = () => {
@@ -66,16 +100,24 @@ export default function AddItemScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Add Clothing Item</Text>
+          <Text style={styles.headerSubtitle}>
+            Upload or capture a piece for your smart wardrobe
+          </Text>
+        </View>
+
         {/* Dashed Border Container / Dropzone Card */}
-        <TouchableOpacity 
+        <TouchableOpacity
           style={[
-            styles.dropzone, 
+            styles.dropzone,
             selectedImageUri ? styles.dropzoneActive : null,
-            isAdding ? styles.dropzoneDisabled : null
+            isAdding ? styles.dropzoneDisabled : null,
           ]}
           onPress={() => !isAdding && setModalVisible(true)}
           disabled={isAdding}
@@ -85,8 +127,8 @@ export default function AddItemScreen() {
             <View style={styles.imageContainer}>
               <Image source={{ uri: selectedImageUri }} style={styles.previewImage} />
               {!isAdding && (
-                <TouchableOpacity 
-                  style={styles.removeImageButton} 
+                <TouchableOpacity
+                  style={styles.removeImageButton}
                   onPress={(e) => {
                     e.stopPropagation(); // Avoid opening the modal when clicking remove
                     clearSelectedImage();
@@ -115,7 +157,7 @@ export default function AddItemScreen() {
           {selectedImageUri ? (
             <>
               {/* Add to Closet Button */}
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.primaryActionButton, isAdding ? styles.buttonDisabled : null]}
                 onPress={handleAddItem}
                 disabled={isAdding}
@@ -124,43 +166,63 @@ export default function AddItemScreen() {
                 {isAdding ? (
                   <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
                 ) : (
-                  <Ionicons name="add-circle-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={22}
+                    color="#FFFFFF"
+                    style={styles.buttonIcon}
+                  />
                 )}
                 <Text style={styles.primaryButtonText}>
-                  {isAdding ? 'Adding to Closet...' : 'Add to Closet'}
+                  {isAdding ? 'Analyzing & Adding...' : 'Analyze & Add to Closet'}
                 </Text>
               </TouchableOpacity>
 
               {/* Change Photo Button */}
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[styles.secondaryActionButton, isAdding ? styles.buttonDisabled : null]}
                 onPress={() => setModalVisible(true)}
                 disabled={isAdding}
                 activeOpacity={0.7}
               >
-                <Ionicons name="create-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
+                <Ionicons
+                  name="create-outline"
+                  size={22}
+                  color={colors.primary}
+                  style={styles.buttonIcon}
+                />
                 <Text style={styles.secondaryButtonText}>Change Photo</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               {/* Take Photo Button */}
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={styles.primaryActionButton}
                 onPress={captureImageFromCamera}
                 activeOpacity={0.8}
               >
-                <Ionicons name="camera-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+                <Ionicons
+                  name="camera-outline"
+                  size={22}
+                  color="#FFFFFF"
+                  style={styles.buttonIcon}
+                />
                 <Text style={styles.primaryButtonText}>Take Photo</Text>
               </TouchableOpacity>
 
               {/* Choose from Gallery Button */}
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={styles.secondaryActionButton}
                 onPress={pickImageFromGallery}
                 activeOpacity={0.7}
               >
-                <Ionicons name="image-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
+                <Ionicons
+                  name="image-outline"
+                  size={22}
+                  color={colors.primary}
+                  style={styles.buttonIcon}
+                />
                 <Text style={styles.secondaryButtonText}>Choose from Gallery</Text>
               </TouchableOpacity>
             </>
@@ -185,6 +247,7 @@ export default function AddItemScreen() {
         analysisResult={analysisResult}
         onConfirm={handleConfirmSave}
         onRetake={handleDiscardRetake}
+        isSaving={isAdding}
       />
     </View>
   );
@@ -196,26 +259,41 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    paddingHorizontal: 24,
-    paddingVertical: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 100,
+  },
+  header: {
+    marginBottom: 20,
+  },
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.5,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    fontWeight: '500',
+    marginTop: 4,
   },
   dropzone: {
     borderRadius: 16,
-    paddingVertical: 48,
-    paddingHorizontal: 24,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
     backgroundColor: colors.card,
     borderColor: colors.border,
     borderWidth: 2,
     borderStyle: 'dashed',
-    minHeight: 280,
+    minHeight: 220,
     overflow: 'hidden',
-    // Soft shadow matching fashion design requirements
-    shadowColor: '#000',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 8,
     elevation: 2,
   },
@@ -266,13 +344,13 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
     backgroundColor: 'rgba(37, 99, 235, 0.08)',
   },
   dropzoneTitle: {
     fontSize: 18,
     fontWeight: '700',
-    marginBottom: 8,
+    marginBottom: 6,
     textAlign: 'center',
     color: colors.textPrimary,
   },
@@ -285,6 +363,7 @@ const styles = StyleSheet.create({
   },
   buttonsContainer: {
     gap: 12,
+    marginBottom: 28,
   },
   primaryActionButton: {
     flexDirection: 'row',
@@ -295,8 +374,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
     elevation: 2,
   },
   secondaryActionButton: {
@@ -308,10 +387,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.card,
-    shadowColor: '#000',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
-    shadowRadius: 5,
+    shadowRadius: 4,
     elevation: 1,
   },
   buttonDisabled: {
@@ -331,5 +410,3 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
 });
-
-

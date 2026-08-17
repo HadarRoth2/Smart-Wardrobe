@@ -14,62 +14,70 @@ export function ImagePickerModal({
   onSelectCamera,
   onSelectGallery,
 }: ImagePickerModalProps) {
+  if (!visible) return null;
+
   return (
-    <Modal
-      animationType="slide"
-      transparent={true}
-      visible={visible}
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <View style={styles.sheetContainer}>
-          <View style={styles.indicator} />
-          
-          <Text style={styles.title}>Select Garment Photo</Text>
-          <Text style={styles.subtitle}>Choose how you want to add your clothing item</Text>
-          
-          <View style={styles.optionsContainer}>
-            <TouchableOpacity 
-              style={styles.optionCard} 
-              onPress={() => {
-                onSelectCamera();
-                onClose();
-              }}
-            >
-              <View style={styles.emojiCircle}>
-                <Text style={styles.optionEmoji}>📸</Text>
-              </View>
-              <Text style={styles.optionText}>Take a Photo</Text>
-            </TouchableOpacity>
+    <View style={styles.overlay}>
+      <Pressable style={styles.pressableArea} onPress={onClose} />
+      <View style={styles.sheetContainer}>
+        <View style={styles.indicator} />
+        
+        <Text style={styles.title}>Select Garment Photo</Text>
+        <Text style={styles.subtitle}>Choose how you want to add your clothing item</Text>
+        
+        <View style={styles.optionsContainer}>
+          <TouchableOpacity 
+            style={styles.optionCard} 
+            onPress={() => {
+              onClose();
+              onSelectCamera();
+            }}
+          >
+            <View style={styles.emojiCircle}>
+              <Text style={styles.optionEmoji}>📸</Text>
+            </View>
+            <Text style={styles.optionText}>Take a Photo</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity 
-              style={styles.optionCard} 
-              onPress={() => {
-                onSelectGallery();
-                onClose();
-              }}
-            >
-              <View style={styles.emojiCircle}>
-                <Text style={styles.optionEmoji}>🖼️</Text>
-              </View>
-              <Text style={styles.optionText}>Choose from Gallery</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-            <Text style={styles.cancelText}>Cancel</Text>
+          <TouchableOpacity 
+            style={styles.optionCard} 
+            onPress={() => {
+              onClose();
+              onSelectGallery();
+            }}
+          >
+            <View style={styles.emojiCircle}>
+              <Text style={styles.optionEmoji}>🖼️</Text>
+            </View>
+            <Text style={styles.optionText}>Choose from Gallery</Text>
           </TouchableOpacity>
         </View>
-      </Pressable>
-    </Modal>
+
+        <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
+          <Text style={styles.cancelText}>Cancel</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'rgba(15, 23, 42, 0.6)', // Sleek modern dark slate overlay
     justifyContent: 'flex-end',
+    zIndex: 1000,
+  },
+  pressableArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   sheetContainer: {
     backgroundColor: '#FFFFFF',

@@ -1,12 +1,29 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { colors } from '@/constants/colors';
+import { fetchClothingItems } from '@/services/clothesApi';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const [itemCount, setItemCount] = useState<number>(0);
+
+  const loadItemCount = useCallback(async () => {
+    try {
+      const data = await fetchClothingItems();
+      setItemCount(data.length);
+    } catch (err) {
+      console.warn('Failed to load item count for home screen:', err);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadItemCount();
+    }, [loadItemCount])
+  );
 
   return (
     <View style={styles.container}>
@@ -28,7 +45,7 @@ export default function HomeScreen() {
               <View style={[styles.iconCircle, styles.primaryIconCircle]}>
                 <Ionicons name="shirt" size={20} color={colors.primary} />
               </View>
-              <Text style={styles.statValue}>0</Text>
+              <Text style={styles.statValue}>{itemCount}</Text>
               <Text style={styles.statLabel}>Wardrobe Items</Text>
             </View>
 

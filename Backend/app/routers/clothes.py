@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from fastapi import APIRouter, File, UploadFile, HTTPException, status
 from app.schemas.clothing import ClothingAnalyzeResponse
 from app.services.image_service import remove_background
@@ -43,37 +44,23 @@ async def analyze_clothing(file: UploadFile = File(...)):
                 detail=f"Background removal failed: {str(e)}"
             )
             
-        # Step B: Upload to Supabase Storage
+        # Steps B, C, D: Run upload, metadata extraction, and embedding generation in parallel to minimize latency
         try:
-            logger.info("Pipeline Step B: Uploading processed image to Supabase Storage...")
-            image_url = upload_clothing_image(processed_bytes)
-        except Exception as e:
-            logger.error(f"Pipeline Step B failed: {str(e)}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to upload image to storage: {str(e)}"
+            logger.info("Pipeline: Launching Storage upload, Gemini Vision, and CLIP in parallel...")
+            task_upload = asyncio.to_thread(upload_clothing_image, processed_bytes)
+            task_metadata = analyze_clothing_attributes(processed_bytes)
+            task_clip = asyncio.to_thread(generate_image_embedding, processed_bytes)
+
+            image_url, metadata, embedding = await asyncio.gather(
+                task_upload,
+                task_metadata,
+                task_clip
             )
-            
-        # Step C: Extract clothing metadata (Gemini Vision AI)
-        try:
-            logger.info("Pipeline Step C: Extracting clothing metadata via Gemini Vision AI...")
-            metadata = await analyze_clothing_attributes(processed_bytes)
         except Exception as e:
-            logger.error(f"Pipeline Step C failed: {str(e)}")
+            logger.error(f"Parallel pipeline execution failed: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Vision AI metadata extraction failed: {str(e)}"
-            )
-            
-        # Step D: Generate CLIP vector embedding
-        try:
-            logger.info("Pipeline Step D: Generating vector embedding via CLIP...")
-            embedding = generate_image_embedding(processed_bytes)
-        except Exception as e:
-            logger.error(f"Pipeline Step D failed: {str(e)}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"CLIP embedding generation failed: {str(e)}"
+                detail=f"Parallel pipeline processing failed: {str(e)}"
             )
             
         logger.info("Pipeline executed successfully. Preparing response...")

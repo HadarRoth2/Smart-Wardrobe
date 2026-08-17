@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, Modal, Image, TextInput, TouchableOpacity, ScrollView, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import { StyleSheet, View, Text, Modal, Image, TextInput, TouchableOpacity, ScrollView, SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { ClothingAnalysisResponse } from '@/services/clothing-api';
@@ -9,6 +9,7 @@ interface ClothingPreviewModalProps {
   analysisResult: ClothingAnalysisResponse | null;
   onConfirm: (editedName: string) => void;
   onRetake: () => void;
+  isSaving?: boolean;
 }
 
 export function ClothingPreviewModal({
@@ -16,6 +17,7 @@ export function ClothingPreviewModal({
   analysisResult,
   onConfirm,
   onRetake,
+  isSaving = false,
 }: ClothingPreviewModalProps) {
   const [name, setName] = useState('');
 
@@ -113,17 +115,25 @@ export function ClothingPreviewModal({
             {/* Action Buttons */}
             <View style={styles.footer}>
               <TouchableOpacity 
-                style={styles.saveButton} 
+                style={[styles.saveButton, isSaving ? styles.buttonDisabled : null]} 
                 onPress={() => onConfirm(name)}
+                disabled={isSaving}
                 activeOpacity={0.8}
               >
-                <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={styles.buttonIcon} />
-                <Text style={styles.saveButtonText}>Save to Closet</Text>
+                {isSaving ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
+                ) : (
+                  <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={styles.buttonIcon} />
+                )}
+                <Text style={styles.saveButtonText}>
+                  {isSaving ? 'Saving to Closet...' : 'Save to Closet'}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity 
-                style={styles.discardButton} 
+                style={[styles.discardButton, isSaving ? styles.buttonDisabled : null]} 
                 onPress={onRetake}
+                disabled={isSaving}
                 activeOpacity={0.7}
               >
                 <Ionicons name="trash-outline" size={20} color="#EF4444" style={styles.buttonIcon} />
@@ -317,5 +327,8 @@ const styles = StyleSheet.create({
   },
   buttonIcon: {
     marginRight: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
 });

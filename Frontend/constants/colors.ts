@@ -7,4 +7,9 @@ export const colors = {
   textSecondary: '#6B7280',// Muted gray for subtitles/labels
   border: '#E5E7EB',       // Subtle dividers & dropzone borders
   success: '#10B981',      // Muted emerald
+  successLight: '#ECFDF5', // Light green for badges
+  warning: '#F59E0B',      // Amber/orange for laundry/pending
+  warningLight: '#FFFBEB', // Light amber for badges
+  danger: '#EF4444',       // Vibrant red for delete/remove
+  dangerLight: '#FEF2F2',  // Light red for delete buttons
 };

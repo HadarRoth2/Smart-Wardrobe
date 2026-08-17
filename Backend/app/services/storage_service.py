@@ -42,3 +42,24 @@ def upload_clothing_image(image_bytes: bytes, file_name: str | None = None) -> s
     except Exception as e:
         logger.error(f"Failed to upload image to Supabase Storage: {str(e)}", exc_info=True)
         raise ValueError(f"Supabase Storage upload failed: {str(e)}") from e
+
+
+def delete_clothing_image(image_url: str) -> None:
+    """
+    Deletes an image file from the Supabase Storage bucket 'clothing-images'
+    given its public URL.
+    """
+    if not image_url:
+        return
+        
+    try:
+        # Extract filename from public URL (the last path segment)
+        file_name = image_url.split("/")[-1]
+        # Ignore query parameters if present (e.g. ?t=...)
+        file_name = file_name.split("?")[0]
+        
+        logger.info(f"Removing image '{file_name}' from bucket '{BUCKET_NAME}'...")
+        response = supabase_client.storage.from_(BUCKET_NAME).remove([file_name])
+        logger.info(f"Image deleted from Supabase. Response: {response}")
+    except Exception as e:
+        logger.warn(f"Failed to delete image '{image_url}' from Supabase Storage: {str(e)}")

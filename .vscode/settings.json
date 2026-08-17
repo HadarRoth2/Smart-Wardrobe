@@ -1,0 +1,13 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/Backend/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/Backend",
+    "${workspaceFolder}/Backend/.venv/Lib/site-packages"
+  ],
+  "python.autoComplete.extraPaths": [
+    "${workspaceFolder}/Backend",
+    "${workspaceFolder}/Backend/.venv/Lib/site-packages"
+  ],
+  "python.analysis.autoSearchPaths": true
+}
+

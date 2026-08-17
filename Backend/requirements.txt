@@ -6,7 +6,7 @@ pgvector
 supabase
 python-dotenv
 pydantic[email]
-rembg
+rembg[cpu]
 pillow
 google-genai
 sentence-transformers

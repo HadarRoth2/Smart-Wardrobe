@@ -10,9 +10,7 @@ export interface ClothingAnalysisResponse {
   embedding: number[];
 }
 
-// Map the localhost address appropriately depending on emulator/device platform:
-// Since you are using a physical device on the hotspot, we use your computer's local Wi-Fi IP address:
-const FALLBACK_URL = 'http://172.20.10.2:8000';
+const FALLBACK_URL = 'http://localhost:8000';
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_URL;
 
 /**
@@ -31,11 +29,17 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     
     // Construct multi-part Form Data payload
     const formData = new FormData();
-    formData.append('file', {
-      uri: imageUri,
-      name: filename,
-      type,
-    } as any);
+    if (Platform.OS === 'web') {
+      const res = await fetch(imageUri);
+      const blob = await res.blob();
+      formData.append('file', blob, filename);
+    } else {
+      formData.append('file', {
+        uri: imageUri,
+        name: filename,
+        type: type || 'image/jpeg',
+      } as any);
+    }
 
     console.log(`Sending upload request to: ${API_BASE_URL}/api/clothes/analyze`);
 
@@ -44,9 +48,7 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
       body: formData,
       headers: {
         'Accept': 'application/json',
-        // Fetch on React Native automatically sets the boundary for FormData,
-        // but adding multipart/form-data tells client libraries the expected encoding type.
-        'Content-Type': 'multipart/form-data',
+        // Do NOT set Content-Type header manually - fetch automatically generates multipart boundary!
       },
     });
 
@@ -69,3 +71,5 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     throw error;
   }
 }
+
+
