@@ -1,9 +1,69 @@
-import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
+import { useImagePicker } from '@/hooks/use-image-picker';
+import { ImagePickerModal } from '@/components/image-picker-modal';
+import { AiProcessingModal } from '@/components/ai-processing-modal';
+import { ClothingPreviewModal } from '@/components/clothing-preview-modal';
+import { analyzeClothingImage, ClothingAnalysisResponse } from '@/services/clothing-api';
 
 export default function AddItemScreen() {
+  const [modalVisible, setModalVisible] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<ClothingAnalysisResponse | null>(null);
+  
+  const {
+    selectedImageUri,
+    pickImageFromGallery,
+    captureImageFromCamera,
+    clearSelectedImage,
+  } = useImagePicker();
+
+  const handleAddItem = async () => {
+    if (!selectedImageUri) return;
+    
+    setIsAdding(true);
+    try {
+      console.log('Starting client upload and analysis pipeline...');
+      const result = await analyzeClothingImage(selectedImageUri);
+      
+      console.log('Garment analyzed successfully:', result);
+      setAnalysisResult(result);
+      
+    } catch (error: any) {
+      console.error('Failed to analyze item:', error);
+      Alert.alert(
+        'Failed to Add Item ❌',
+        error.message || 'An unexpected error occurred. Please verify your backend server is running and configured correctly.'
+      );
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleConfirmSave = (editedName: string) => {
+    Alert.alert(
+      'Item Saved! 👗',
+      `"${editedName}" has been successfully added to your closet.`,
+      [
+        {
+          text: 'Awesome',
+          style: 'default',
+          onPress: () => {
+            setAnalysisResult(null);
+            clearSelectedImage();
+          }
+        }
+      ]
+    );
+  };
+
+  const handleDiscardRetake = () => {
+    setAnalysisResult(null);
+    clearSelectedImage();
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView 
@@ -11,39 +71,121 @@ export default function AddItemScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Dashed Border Container / Dropzone Card */}
-        <View style={styles.dropzone}>
-          <View style={styles.uploadIconCircle}>
-            <Ionicons name="cloud-upload-outline" size={32} color={colors.primary} />
-          </View>
-          <Text style={styles.dropzoneTitle}>Upload Clothing Item</Text>
-          <Text style={styles.dropzoneDescription}>
-            Take a photo or choose an image from your library.
-          </Text>
-        </View>
+        <TouchableOpacity 
+          style={[
+            styles.dropzone, 
+            selectedImageUri ? styles.dropzoneActive : null,
+            isAdding ? styles.dropzoneDisabled : null
+          ]}
+          onPress={() => !isAdding && setModalVisible(true)}
+          disabled={isAdding}
+          activeOpacity={0.9}
+        >
+          {selectedImageUri ? (
+            <View style={styles.imageContainer}>
+              <Image source={{ uri: selectedImageUri }} style={styles.previewImage} />
+              {!isAdding && (
+                <TouchableOpacity 
+                  style={styles.removeImageButton} 
+                  onPress={(e) => {
+                    e.stopPropagation(); // Avoid opening the modal when clicking remove
+                    clearSelectedImage();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
+            <View style={styles.uploadPromptContainer}>
+              <View style={styles.uploadIconCircle}>
+                <Ionicons name="cloud-upload-outline" size={32} color={colors.primary} />
+              </View>
+              <Text style={styles.dropzoneTitle}>Upload Clothing Item</Text>
+              <Text style={styles.dropzoneDescription}>
+                Tap to take a photo or choose an image from your library.
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
 
         {/* Action Buttons Section */}
         <View style={styles.buttonsContainer}>
-          {/* Take Photo Button */}
-          <TouchableOpacity 
-            style={styles.primaryActionButton}
-            onPress={() => console.log('Take Photo pressed')}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="camera-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
-            <Text style={styles.primaryButtonText}>Take Photo</Text>
-          </TouchableOpacity>
+          {selectedImageUri ? (
+            <>
+              {/* Add to Closet Button */}
+              <TouchableOpacity 
+                style={[styles.primaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                onPress={handleAddItem}
+                disabled={isAdding}
+                activeOpacity={0.8}
+              >
+                {isAdding ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
+                ) : (
+                  <Ionicons name="add-circle-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+                )}
+                <Text style={styles.primaryButtonText}>
+                  {isAdding ? 'Adding to Closet...' : 'Add to Closet'}
+                </Text>
+              </TouchableOpacity>
 
-          {/* Choose from Gallery Button */}
-          <TouchableOpacity 
-            style={styles.secondaryActionButton}
-            onPress={() => console.log('Choose from Gallery pressed')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="image-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
-            <Text style={styles.secondaryButtonText}>Choose from Gallery</Text>
-          </TouchableOpacity>
+              {/* Change Photo Button */}
+              <TouchableOpacity 
+                style={[styles.secondaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                onPress={() => setModalVisible(true)}
+                disabled={isAdding}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="create-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
+                <Text style={styles.secondaryButtonText}>Change Photo</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              {/* Take Photo Button */}
+              <TouchableOpacity 
+                style={styles.primaryActionButton}
+                onPress={captureImageFromCamera}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="camera-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+                <Text style={styles.primaryButtonText}>Take Photo</Text>
+              </TouchableOpacity>
+
+              {/* Choose from Gallery Button */}
+              <TouchableOpacity 
+                style={styles.secondaryActionButton}
+                onPress={pickImageFromGallery}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="image-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
+                <Text style={styles.secondaryButtonText}>Choose from Gallery</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </ScrollView>
+
+      {/* Modern bottom sheet image source selector */}
+      <ImagePickerModal
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        onSelectCamera={captureImageFromCamera}
+        onSelectGallery={pickImageFromGallery}
+      />
+
+      {/* Modern animated processing loader modal */}
+      <AiProcessingModal visible={isAdding} />
+
+      {/* AI preview and tweak screen modal */}
+      <ClothingPreviewModal
+        visible={analysisResult !== null}
+        analysisResult={analysisResult}
+        onConfirm={handleConfirmSave}
+        onRetake={handleDiscardRetake}
+      />
     </View>
   );
 }
@@ -68,12 +210,55 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderWidth: 2,
     borderStyle: 'dashed',
+    minHeight: 280,
+    overflow: 'hidden',
     // Soft shadow matching fashion design requirements
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
+  },
+  dropzoneActive: {
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    borderStyle: 'solid',
+    borderColor: colors.primary,
+  },
+  dropzoneDisabled: {
+    opacity: 0.8,
+  },
+  uploadPromptContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageContainer: {
+    width: '100%',
+    height: '100%',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
   },
   uploadIconCircle: {
     width: 64,
@@ -129,6 +314,9 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 1,
   },
+  buttonDisabled: {
+    opacity: 0.6,
+  },
   primaryButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
@@ -143,3 +331,5 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
 });
+
+

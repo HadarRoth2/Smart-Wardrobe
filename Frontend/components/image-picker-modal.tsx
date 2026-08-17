@@ -1,0 +1,152 @@
+import React from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, Modal, Pressable } from 'react-native';
+
+interface ImagePickerModalProps {
+  visible: boolean;
+  onClose: () => void;
+  onSelectCamera: () => void;
+  onSelectGallery: () => void;
+}
+
+export function ImagePickerModal({
+  visible,
+  onClose,
+  onSelectCamera,
+  onSelectGallery,
+}: ImagePickerModalProps) {
+  return (
+    <Modal
+      animationType="slide"
+      transparent={true}
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      <Pressable style={styles.overlay} onPress={onClose}>
+        <View style={styles.sheetContainer}>
+          <View style={styles.indicator} />
+          
+          <Text style={styles.title}>Select Garment Photo</Text>
+          <Text style={styles.subtitle}>Choose how you want to add your clothing item</Text>
+          
+          <View style={styles.optionsContainer}>
+            <TouchableOpacity 
+              style={styles.optionCard} 
+              onPress={() => {
+                onSelectCamera();
+                onClose();
+              }}
+            >
+              <View style={styles.emojiCircle}>
+                <Text style={styles.optionEmoji}>📸</Text>
+              </View>
+              <Text style={styles.optionText}>Take a Photo</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.optionCard} 
+              onPress={() => {
+                onSelectGallery();
+                onClose();
+              }}
+            >
+              <View style={styles.emojiCircle}>
+                <Text style={styles.optionEmoji}>🖼️</Text>
+              </View>
+              <Text style={styles.optionText}>Choose from Gallery</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)', // Sleek modern dark slate overlay
+    justifyContent: 'flex-end',
+  },
+  sheetContainer: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 36,
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 20,
+  },
+  indicator: {
+    width: 36,
+    height: 4,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 2,
+    marginBottom: 20,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0F172A', // Slate 900
+    marginBottom: 4,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: '#64748B', // Slate 500
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  optionsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 16,
+  },
+  optionCard: {
+    backgroundColor: '#F8FAFC', // Slate 50
+    width: '48%',
+    paddingVertical: 20,
+    borderRadius: 18,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#F1F5F9', // Slate 100
+  },
+  emojiCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#EEF2F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  optionEmoji: {
+    fontSize: 22,
+  },
+  optionText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#334155', // Slate 700
+  },
+  cancelButton: {
+    width: '100%',
+    padding: 16,
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2', // Soft red tint
+    borderRadius: 14,
+    marginTop: 8,
+  },
+  cancelText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#EF4444', // Red 500
+  },
+});
