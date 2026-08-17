@@ -1,0 +1,8 @@
+{
+  "venvPath": "Backend",
+  "venv": ".venv",
+  "extraPaths": [
+    "Backend",
+    "Backend/.venv/Lib/site-packages"
+  ]
+}

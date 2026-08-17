@@ -1,4 +1,5 @@
 import os
+import ssl
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import declarative_base
@@ -18,8 +19,23 @@ if not SUPABASE_URL:
 if not SUPABASE_KEY:
     raise ValueError("SUPABASE_KEY environment variable is not set in backend/.env")
 
+# SSL context for Supabase / PostgreSQL connection
+ssl_context = ssl.create_default_context()
+ssl_context.check_hostname = False
+ssl_context.verify_mode = ssl.CERT_NONE
+
 # Initialize async engine for PostgreSQL
-engine = create_async_engine(DATABASE_URL, echo=True)
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    connect_args={
+        "ssl": ssl_context,
+        "timeout": 30,
+        "command_timeout": 30,
+    },
+    pool_pre_ping=True,
+    pool_recycle=300,
+)
 
 # Create an async session class for database transactions
 AsyncSessionLocal = async_sessionmaker(

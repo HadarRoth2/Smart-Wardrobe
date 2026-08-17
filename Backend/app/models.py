@@ -1,0 +1,146 @@
+import uuid
+from sqlalchemy import (
+    Column,
+    String,
+    Text,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import UUID, ARRAY
+from sqlalchemy.orm import relationship
+from pgvector.sqlalchemy import Vector
+
+from app.database import Base
+
+
+class User(Base):
+    """
+    SQLAlchemy model representing a registered user in the Smart Wardrobe system.
+    """
+    __tablename__ = "users"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=text("gen_random_uuid()"),
+        nullable=False,
+    )
+    email = Column(
+        String,
+        unique=True,
+        index=True,
+        nullable=False,
+    )
+    password_hash = Column(
+        String,
+        nullable=False,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    # 1-to-many relationship: One user owns many clothing items.
+    # Deleting a user cascades and removes their wardrobe items.
+    clothing_items = relationship(
+        "ClothingItem",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<User(id={self.id}, email='{self.email}')>"
+
+
+class ClothingItem(Base):
+    """
+    SQLAlchemy model representing an individual clothing item in a user's smart wardrobe.
+    Supports pgvector embeddings (512-dim) for multimodal/visual similarity and
+    native PostgreSQL string arrays for style tags.
+    """
+    __tablename__ = "clothing_items"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=text("gen_random_uuid()"),
+        nullable=False,
+    )
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(
+        String,
+        nullable=False,
+    )
+    category = Column(
+        String,
+        nullable=False,
+        index=True,
+    )
+    color_hex = Column(
+        String,
+        nullable=False,
+    )
+    season = Column(
+        String,
+        nullable=False,
+    )
+
+    # PostgreSQL ARRAY type for storing a list of style tag strings (e.g., ['casual', 'vintage']).
+    # Uses an empty list default both in Python and on PostgreSQL server ('{}').
+    style_tags = Column(
+        ARRAY(String),
+        nullable=True,
+        default=list,
+        server_default=text("'{}'::text[]"),
+    )
+
+    image_url = Column(
+        Text,
+        nullable=False,
+    )
+    is_in_closet = Column(
+        Boolean,
+        default=True,
+        server_default=text("true"),
+        nullable=False,
+    )
+    rfid_tag_id = Column(
+        String,
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
+    # pgvector Vector(512): Stores 512-dimensional feature embedding vectors
+    # (e.g., from CLIP or vision-language models) for visual similarity matching and outfit recommendations.
+    embedding = Column(
+        Vector(512),
+        nullable=True,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    # Many-to-1 relationship linking back to the owning User
+    user = relationship(
+        "User",
+        back_populates="clothing_items",
+    )
+
+    def __repr__(self) -> str:
+        return f"<ClothingItem(id={self.id}, name='{self.name}', category='{self.category}')>"
