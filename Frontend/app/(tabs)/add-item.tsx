@@ -5,11 +5,14 @@ import { colors } from '@/constants/colors';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { ImagePickerModal } from '@/components/image-picker-modal';
 import { AiProcessingModal } from '@/components/ai-processing-modal';
-import { analyzeClothingImage } from '@/services/clothing-api';
+import { ClothingPreviewModal } from '@/components/clothing-preview-modal';
+import { analyzeClothingImage, ClothingAnalysisResponse } from '@/services/clothing-api';
 
 export default function AddItemScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<ClothingAnalysisResponse | null>(null);
+  
   const {
     selectedImageUri,
     pickImageFromGallery,
@@ -25,30 +28,11 @@ export default function AddItemScreen() {
       console.log('Starting client upload and analysis pipeline...');
       const result = await analyzeClothingImage(selectedImageUri);
       
-      console.log('Garment added successfully. Result:', result);
-      
-      // Prompt user with nice formatted data
-      Alert.alert(
-        'Item Added Successfully! 🎉',
-        `Successfully added to your virtual closet:\n\n` +
-        `• Name: ${result.name}\n` +
-        `• Category: ${result.category}\n` +
-        `• Season: ${result.season}\n` +
-        `• Color: ${result.color_hex}`,
-        [
-          { 
-            text: 'Awesome', 
-            style: 'default',
-            onPress: () => {
-              // Automatically clear the image from the screen after confirming
-              clearSelectedImage();
-            }
-          }
-        ]
-      );
+      console.log('Garment analyzed successfully:', result);
+      setAnalysisResult(result);
       
     } catch (error: any) {
-      console.error('Failed to add item:', error);
+      console.error('Failed to analyze item:', error);
       Alert.alert(
         'Failed to Add Item ❌',
         error.message || 'An unexpected error occurred. Please verify your backend server is running and configured correctly.'
@@ -56,6 +40,28 @@ export default function AddItemScreen() {
     } finally {
       setIsAdding(false);
     }
+  };
+
+  const handleConfirmSave = (editedName: string) => {
+    Alert.alert(
+      'Item Saved! 👗',
+      `"${editedName}" has been successfully added to your closet.`,
+      [
+        {
+          text: 'Awesome',
+          style: 'default',
+          onPress: () => {
+            setAnalysisResult(null);
+            clearSelectedImage();
+          }
+        }
+      ]
+    );
+  };
+
+  const handleDiscardRetake = () => {
+    setAnalysisResult(null);
+    clearSelectedImage();
   };
 
   return (
@@ -172,6 +178,14 @@ export default function AddItemScreen() {
 
       {/* Modern animated processing loader modal */}
       <AiProcessingModal visible={isAdding} />
+
+      {/* AI preview and tweak screen modal */}
+      <ClothingPreviewModal
+        visible={analysisResult !== null}
+        analysisResult={analysisResult}
+        onConfirm={handleConfirmSave}
+        onRetake={handleDiscardRetake}
+      />
     </View>
   );
 }
