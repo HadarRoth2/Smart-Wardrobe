@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { ImagePickerModal } from '@/components/image-picker-modal';
+import { AiProcessingModal } from '@/components/ai-processing-modal';
 import { analyzeClothingImage } from '@/services/clothing-api';
 
 export default function AddItemScreen() {
@@ -168,6 +169,9 @@ export default function AddItemScreen() {
         onSelectCamera={captureImageFromCamera}
         onSelectGallery={pickImageFromGallery}
       />
+
+      {/* Modern animated processing loader modal */}
+      <AiProcessingModal visible={isAdding} />
     </View>
   );
 }
