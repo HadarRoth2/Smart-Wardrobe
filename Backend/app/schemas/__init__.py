@@ -6,6 +6,7 @@ from app.schemas.items import (
     ClothingItemCreate,
     ClothingItemUpdate,
     ClothingItemResponse,
+    ClothingItemListResponse,
 )
 from app.schemas.clothing import ClothingAnalyzeResponse
 
@@ -17,5 +18,6 @@ __all__ = [
     "ClothingItemCreate",
     "ClothingItemUpdate",
     "ClothingItemResponse",
+    "ClothingItemListResponse",
     "ClothingAnalyzeResponse",
 ]

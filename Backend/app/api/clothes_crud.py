@@ -10,7 +10,10 @@ from app.schemas import (
     ClothingItemCreate,
     ClothingItemUpdate,
     ClothingItemResponse,
+    ClothingItemListResponse,
 )
+from sqlalchemy.orm import defer
+from app.services.storage_service import delete_clothing_image
 
 router = APIRouter(prefix="/clothes", tags=["Clothing CRUD"])
 
@@ -76,14 +79,12 @@ async def create_clothing_item(
     )
     db.add(new_item)
     await db.commit()
-    await db.refresh(new_item)
-
     return new_item
 
 
 @router.get(
     "/",
-    response_model=List[ClothingItemResponse],
+    response_model=List[ClothingItemListResponse],
     summary="List clothing items",
     description="Retrieve all clothing items with optional filtering by category, season, closet status, or user ID.",
 )
@@ -97,7 +98,7 @@ async def get_clothing_items(
     """
     Retrieve clothing items with optional filters.
     """
-    stmt = select(ClothingItem).order_by(ClothingItem.created_at.desc())
+    stmt = select(ClothingItem).options(defer(ClothingItem.embedding)).order_by(ClothingItem.created_at.desc())
 
     if category is not None:
         stmt = stmt.where(ClothingItem.category == category)
@@ -210,6 +211,10 @@ async def delete_clothing_item(
             detail="Item not found",
         )
 
+    # Delete the cloud storage image first
+    delete_clothing_image(item.image_url)
+
+    # Delete the database record
     await db.delete(item)
     await db.commit()
 

@@ -143,3 +143,16 @@ class ClothingItemResponse(ClothingItemBase):
         if isinstance(v, (list, tuple)):
             return [float(x) for x in v]
         return v
+
+
+class ClothingItemListResponse(ClothingItemBase):
+    """
+    Optimized schema for listing clothing items in grid views.
+    Omits the large 512-dimensional vector embedding to reduce payload size and speed up transmission.
+    """
+    id: UUID
+    user_id: UUID
+    rfid_tag_id: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

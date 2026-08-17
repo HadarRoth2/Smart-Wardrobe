@@ -1,12 +1,23 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
-from app.database import get_db
+from app.database import get_db, engine, Base
 from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
+# Import models to ensure they are registered in Base.metadata for table creation
+from app.models import User, ClothingItem
 
-app = FastAPI(title="Smart Wardrobe API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Enable pgvector extension and create tables if they do not exist
+    async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+
+app = FastAPI(title="Smart Wardrobe API", lifespan=lifespan)
 
 # Configure CORS to allow access from local Expo mobile clients
 app.add_middleware(

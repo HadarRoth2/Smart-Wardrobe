@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { colors } from '@/constants/colors';
@@ -52,7 +52,7 @@ export default function ClosetScreen() {
   };
 
   /**
-   * Load items from the backend API with active filter
+   * Load all items from the backend database (no filters on API side to enable local, instant filters)
    */
   const loadItems = useCallback(async (isPullToRefresh = false) => {
     if (isPullToRefresh) {
@@ -63,8 +63,8 @@ export default function ClosetScreen() {
     setErrorMessage(null);
 
     try {
-      const filters = selectedCategory !== 'All' ? { category: selectedCategory } : undefined;
-      const data = await fetchClothingItems(filters);
+      // Fetch all items at once to perform super fast client-side filtering
+      const data = await fetchClothingItems(undefined);
       setItems(data);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load clothing items';
@@ -73,11 +73,21 @@ export default function ClosetScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [selectedCategory]);
+  }, []);
 
-  useEffect(() => {
-    loadItems();
-  }, [loadItems]);
+  // Reload closet items automatically whenever the user navigates/switches back to this tab
+  useFocusEffect(
+    useCallback(() => {
+      loadItems();
+    }, [loadItems])
+  );
+
+  // Compute filtered items instantly in-memory (0ms) and case-insensitive to match AI lower-cased tags
+  const filteredItems = items.filter((item) => {
+    if (selectedCategory === 'All') return true;
+    return item.category?.toLowerCase() === selectedCategory.toLowerCase();
+  });
+
 
   /**
    * Toggle between 'In Closet' and 'Laundry' status
@@ -373,7 +383,7 @@ export default function ClosetScreen() {
           </View>
         ) : (
           <FlatList
-            data={items}
+            data={filteredItems}
             keyExtractor={(item) => item.id}
             renderItem={renderClothingCard}
             numColumns={2}

@@ -53,7 +53,10 @@ export default function AddItemScreen() {
 
   const handleConfirmSave = async (editedName: string) => {
     if (!analysisResult) return;
+
+    setIsAdding(true);
     try {
+      console.log('Sending save request to PostgreSQL database...');
       await createClothingItem({
         name: editedName || analysisResult.name,
         category: analysisResult.category,
@@ -79,12 +82,14 @@ export default function AddItemScreen() {
           },
         ]
       );
-    } catch (err: any) {
-      console.error('Failed to save item to closet database:', err);
+    } catch (error: any) {
+      console.error('Failed to save item to database:', error);
       Alert.alert(
-        'Save Error',
-        err.message || 'Failed to save clothing item to wardrobe.'
+        'Failed to Save ❌',
+        error.message || 'An error occurred while saving the item to the database. Please check your database connection.'
       );
+    } finally {
+      setIsAdding(false);
     }
   };
 
@@ -242,6 +247,7 @@ export default function AddItemScreen() {
         analysisResult={analysisResult}
         onConfirm={handleConfirmSave}
         onRetake={handleDiscardRetake}
+        isSaving={isAdding}
       />
     </View>
   );
@@ -255,7 +261,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 40,
+    paddingBottom: 100,
   },
   header: {
     marginBottom: 20,
@@ -274,7 +280,7 @@ const styles = StyleSheet.create({
   },
   dropzone: {
     borderRadius: 16,
-    paddingVertical: 44,
+    paddingVertical: 24,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
@@ -283,7 +289,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderWidth: 2,
     borderStyle: 'dashed',
-    minHeight: 280,
+    minHeight: 220,
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },

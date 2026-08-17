@@ -32,15 +32,8 @@ export interface ClothingItemFilters {
 
 // Configurable API base URL with smart fallback for mobile devices vs Web
 const getBaseUrl = (): string => {
-  if (process.env.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL;
-  }
-  // If running in browser / web
-  if (Platform.OS === 'web') {
-    return 'http://localhost:8000/api';
-  }
-  // Physical mobile device connected via Hotspot / Local Network
-  return 'http://10.216.110.126:8000/api';
+  const rootUrl = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000';
+  return `${rootUrl}/api`;
 };
 
 export const API_BASE_URL = getBaseUrl();

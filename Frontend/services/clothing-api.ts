@@ -10,8 +10,7 @@ export interface ClothingAnalysisResponse {
   embedding: number[];
 }
 
-// Map the localhost address appropriately depending on emulator/device platform:
-const FALLBACK_URL = Platform.OS === 'web' ? 'http://localhost:8000' : 'http://10.216.110.126:8000';
+const FALLBACK_URL = 'http://localhost:8000';
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_URL;
 
 /**
@@ -72,3 +71,5 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     throw error;
   }
 }
+
+

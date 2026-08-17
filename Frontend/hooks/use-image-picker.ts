@@ -51,8 +51,6 @@ export function useImagePicker() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1], // Square aspect ratio is perfect for catalog items
         quality: 0.8,
       });
 
@@ -87,8 +85,6 @@ export function useImagePicker() {
     try {
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
         quality: 0.8,
       });
 
