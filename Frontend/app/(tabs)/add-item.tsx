@@ -1,18 +1,61 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { useImagePicker } from '@/hooks/use-image-picker';
 import { ImagePickerModal } from '@/components/image-picker-modal';
+import { analyzeClothingImage } from '@/services/clothing-api';
 
 export default function AddItemScreen() {
   const [modalVisible, setModalVisible] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const {
     selectedImageUri,
     pickImageFromGallery,
     captureImageFromCamera,
     clearSelectedImage,
   } = useImagePicker();
+
+  const handleAddItem = async () => {
+    if (!selectedImageUri) return;
+    
+    setIsAdding(true);
+    try {
+      console.log('Starting client upload and analysis pipeline...');
+      const result = await analyzeClothingImage(selectedImageUri);
+      
+      console.log('Garment added successfully. Result:', result);
+      
+      // Prompt user with nice formatted data
+      Alert.alert(
+        'Item Added Successfully! 🎉',
+        `Successfully added to your virtual closet:\n\n` +
+        `• Name: ${result.name}\n` +
+        `• Category: ${result.category}\n` +
+        `• Season: ${result.season}\n` +
+        `• Color: ${result.color_hex}`,
+        [
+          { 
+            text: 'Awesome', 
+            style: 'default',
+            onPress: () => {
+              // Automatically clear the image from the screen after confirming
+              clearSelectedImage();
+            }
+          }
+        ]
+      );
+      
+    } catch (error: any) {
+      console.error('Failed to add item:', error);
+      Alert.alert(
+        'Failed to Add Item ❌',
+        error.message || 'An unexpected error occurred. Please verify your backend server is running and configured correctly.'
+      );
+    } finally {
+      setIsAdding(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -22,23 +65,30 @@ export default function AddItemScreen() {
       >
         {/* Dashed Border Container / Dropzone Card */}
         <TouchableOpacity 
-          style={[styles.dropzone, selectedImageUri ? styles.dropzoneActive : null]}
-          onPress={() => setModalVisible(true)}
+          style={[
+            styles.dropzone, 
+            selectedImageUri ? styles.dropzoneActive : null,
+            isAdding ? styles.dropzoneDisabled : null
+          ]}
+          onPress={() => !isAdding && setModalVisible(true)}
+          disabled={isAdding}
           activeOpacity={0.9}
         >
           {selectedImageUri ? (
             <View style={styles.imageContainer}>
               <Image source={{ uri: selectedImageUri }} style={styles.previewImage} />
-              <TouchableOpacity 
-                style={styles.removeImageButton} 
-                onPress={(e) => {
-                  e.stopPropagation(); // Avoid opening the modal when clicking remove
-                  clearSelectedImage();
-                }}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="close" size={20} color="#FFFFFF" />
-              </TouchableOpacity>
+              {!isAdding && (
+                <TouchableOpacity 
+                  style={styles.removeImageButton} 
+                  onPress={(e) => {
+                    e.stopPropagation(); // Avoid opening the modal when clicking remove
+                    clearSelectedImage();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
             <View style={styles.uploadPromptContainer}>
@@ -56,14 +106,35 @@ export default function AddItemScreen() {
         {/* Action Buttons Section */}
         <View style={styles.buttonsContainer}>
           {selectedImageUri ? (
-            <TouchableOpacity 
-              style={styles.secondaryActionButton}
-              onPress={() => setModalVisible(true)}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="create-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
-              <Text style={styles.secondaryButtonText}>Change Photo</Text>
-            </TouchableOpacity>
+            <>
+              {/* Add to Closet Button */}
+              <TouchableOpacity 
+                style={[styles.primaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                onPress={handleAddItem}
+                disabled={isAdding}
+                activeOpacity={0.8}
+              >
+                {isAdding ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
+                ) : (
+                  <Ionicons name="add-circle-outline" size={22} color="#FFFFFF" style={styles.buttonIcon} />
+                )}
+                <Text style={styles.primaryButtonText}>
+                  {isAdding ? 'Adding to Closet...' : 'Add to Closet'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Change Photo Button */}
+              <TouchableOpacity 
+                style={[styles.secondaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                onPress={() => setModalVisible(true)}
+                disabled={isAdding}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="create-outline" size={22} color={colors.primary} style={styles.buttonIcon} />
+                <Text style={styles.secondaryButtonText}>Change Photo</Text>
+              </TouchableOpacity>
+            </>
           ) : (
             <>
               {/* Take Photo Button */}
@@ -135,6 +206,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     borderStyle: 'solid',
     borderColor: colors.primary,
+  },
+  dropzoneDisabled: {
+    opacity: 0.8,
   },
   uploadPromptContainer: {
     alignItems: 'center',
@@ -222,6 +296,9 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 1,
   },
+  buttonDisabled: {
+    opacity: 0.6,
+  },
   primaryButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
@@ -236,4 +313,5 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
 });
+
 
