@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
+import { validateEmail } from '@/utils/validation';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -22,10 +23,18 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
+
+  const handleEmailBlur = () => {
+    const res = validateEmail(email);
+    setEmailError(res.isValid ? undefined : res.error);
+  };
 
   const handleResetPassword = async () => {
-    if (!email) {
-      Alert.alert('Required Field', 'Please enter your email address.');
+    const res = validateEmail(email);
+    setEmailError(res.error);
+
+    if (!res.isValid) {
       return;
     }
 
@@ -47,6 +56,8 @@ export default function ForgotPasswordScreen() {
       );
     }, 1500);
   };
+
+  const isFormValid = email && !emailError;
 
   return (
     <View style={styles.container}>
@@ -75,12 +86,16 @@ export default function ForgotPasswordScreen() {
               {/* Email Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Email Address</Text>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="mail-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, emailError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="mail-outline" size={20} color={emailError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(val) => {
+                      setEmail(val);
+                      if (emailError) setEmailError(undefined);
+                    }}
+                    onBlur={handleEmailBlur}
                     placeholder="name@example.com"
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
@@ -89,13 +104,14 @@ export default function ForgotPasswordScreen() {
                     disabled={isLoading || linkSent}
                   />
                 </View>
+                {emailError && <Text style={styles.errorText}>{emailError}</Text>}
               </View>
 
               {/* Action Button */}
               <TouchableOpacity
                 style={[
                   styles.primaryButton,
-                  isLoading || linkSent ? styles.buttonDisabled : null,
+                  isLoading || linkSent || !isFormValid ? styles.buttonDisabled : null,
                   linkSent ? styles.buttonSuccess : null,
                 ]}
                 onPress={handleResetPassword}
@@ -269,5 +285,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.primary,
     fontWeight: '700',
+  },
+  inputWrapperError: {
+    borderColor: colors.danger,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.danger,
+    marginTop: 2,
+    marginLeft: 4,
   },
 });

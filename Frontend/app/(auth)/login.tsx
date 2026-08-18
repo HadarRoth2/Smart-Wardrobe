@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
+import { validateEmail, validatePassword } from '@/utils/validation';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -24,9 +25,27 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+
+  const handleEmailBlur = () => {
+    const res = validateEmail(email);
+    setEmailError(res.error);
+  };
+
+  const handlePasswordBlur = () => {
+    const res = validatePassword(password);
+    setPasswordError(res.error);
+  };
+
   const handleSignIn = async () => {
-    if (!email || !password) {
-      Alert.alert('Required Fields', 'Please enter both email and password.');
+    const emailRes = validateEmail(email);
+    const passRes = validatePassword(password);
+
+    setEmailError(emailRes.error);
+    setPasswordError(passRes.error);
+
+    if (!emailRes.isValid || !passRes.isValid) {
       return;
     }
 
@@ -39,6 +58,8 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     }, 1500);
   };
+
+  const isFormValid = email && password && !emailError && !passwordError;
 
   return (
     <View style={styles.container}>
@@ -65,12 +86,16 @@ export default function LoginScreen() {
               {/* Email Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Email Address</Text>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="mail-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, emailError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="mail-outline" size={20} color={emailError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(val) => {
+                      setEmail(val);
+                      if (emailError) setEmailError(undefined);
+                    }}
+                    onBlur={handleEmailBlur}
                     placeholder="name@example.com"
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
@@ -79,6 +104,7 @@ export default function LoginScreen() {
                     disabled={isLoading}
                   />
                 </View>
+                {emailError && <Text style={styles.errorText}>{emailError}</Text>}
               </View>
 
               {/* Password Input */}
@@ -93,12 +119,16 @@ export default function LoginScreen() {
                     <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
                   </TouchableOpacity>
                 </View>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, passwordError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="lock-closed-outline" size={20} color={passwordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={password}
-                    onChangeText={setPassword}
+                    onChangeText={(val) => {
+                      setPassword(val);
+                      if (passwordError) setPasswordError(undefined);
+                    }}
+                    onBlur={handlePasswordBlur}
                     placeholder="Enter your password"
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showPassword}
@@ -119,14 +149,15 @@ export default function LoginScreen() {
                     />
                   </TouchableOpacity>
                 </View>
+                {passwordError && <Text style={styles.errorText}>{passwordError}</Text>}
               </View>
 
               {/* Sign In Trigger Button */}
               <TouchableOpacity
-                style={[styles.primaryButton, isLoading ? styles.buttonDisabled : null]}
+                style={[styles.primaryButton, isLoading || !isFormValid ? styles.buttonDisabled : null]}
                 onPress={handleSignIn}
                 activeOpacity={0.8}
-                disabled={isLoading}
+                disabled={isLoading || !isFormValid}
               >
                 {isLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
@@ -294,5 +325,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
     fontWeight: '700',
+  },
+  inputWrapperError: {
+    borderColor: colors.danger,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.danger,
+    marginTop: 2,
+    marginLeft: 4,
   },
 });

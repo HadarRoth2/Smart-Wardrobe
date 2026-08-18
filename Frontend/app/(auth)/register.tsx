@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
+import { validateEmail, validatePassword, validateConfirmPassword } from '@/utils/validation';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -27,19 +28,48 @@ export default function RegisterScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+  const [confirmPasswordError, setConfirmPasswordError] = useState<string | undefined>(undefined);
+  const [passwordStrength, setPasswordStrength] = useState<'weak' | 'medium' | 'strong'>('weak');
+
+  const handleEmailChange = (val: string) => {
+    setEmail(val);
+    const res = validateEmail(val);
+    setEmailError(res.isValid ? undefined : res.error);
+  };
+
+  const handlePasswordChange = (val: string) => {
+    setPassword(val);
+    const res = validatePassword(val);
+    setPasswordError(res.isValid ? undefined : res.error);
+    setPasswordStrength(res.strength);
+    
+    // If confirm password is filled, validate it against new password
+    if (confirmPassword) {
+      const confirmRes = validateConfirmPassword(val, confirmPassword);
+      setConfirmPasswordError(confirmRes.isValid ? undefined : confirmRes.error);
+    } else {
+      setConfirmPasswordError(undefined);
+    }
+  };
+
+  const handleConfirmPasswordChange = (val: string) => {
+    setConfirmPassword(val);
+    const res = validateConfirmPassword(password, val);
+    setConfirmPasswordError(res.isValid ? undefined : res.error);
+  };
+
   const handleSignUp = async () => {
-    if (!email || !password || !confirmPassword) {
-      Alert.alert('Required Fields', 'Please fill in all the input fields.');
-      return;
-    }
+    const emailRes = validateEmail(email);
+    const passRes = validatePassword(password);
+    const confirmRes = validateConfirmPassword(password, confirmPassword);
 
-    if (password !== confirmPassword) {
-      Alert.alert('Password Mismatch', 'Passwords do not match. Please verify.');
-      return;
-    }
+    setEmailError(emailRes.error);
+    setPasswordError(passRes.error);
+    setConfirmPasswordError(confirmRes.error);
 
-    if (password.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters long.');
+    if (!emailRes.isValid || !passRes.isValid || !confirmRes.isValid) {
       return;
     }
 
@@ -59,6 +89,34 @@ export default function RegisterScreen() {
         ]
       );
     }, 1500);
+  };
+
+  const isFormValid = 
+    email && 
+    password && 
+    confirmPassword && 
+    !emailError && 
+    !passwordError && 
+    !confirmPasswordError;
+
+  const getStrengthBarWidth = () => {
+    if (!password) return '0%';
+    if (passwordStrength === 'weak') return '33%';
+    if (passwordStrength === 'medium') return '66%';
+    return '100%';
+  };
+
+  const getStrengthColor = () => {
+    if (passwordStrength === 'weak') return colors.danger;
+    if (passwordStrength === 'medium') return colors.warning;
+    return colors.success;
+  };
+
+  const getStrengthLabel = () => {
+    if (!password) return '';
+    if (passwordStrength === 'weak') return 'Weak Password';
+    if (passwordStrength === 'medium') return 'Medium Strength';
+    return 'Strong Password';
   };
 
   return (
@@ -86,12 +144,12 @@ export default function RegisterScreen() {
               {/* Email Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Email Address</Text>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="mail-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, emailError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="mail-outline" size={20} color={emailError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={handleEmailChange}
                     placeholder="name@example.com"
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
@@ -100,17 +158,18 @@ export default function RegisterScreen() {
                     disabled={isLoading}
                   />
                 </View>
+                {emailError && <Text style={styles.errorText}>{emailError}</Text>}
               </View>
 
               {/* Password Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Password</Text>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, passwordError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="lock-closed-outline" size={20} color={passwordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={password}
-                    onChangeText={setPassword}
+                    onChangeText={handlePasswordChange}
                     placeholder="Min. 6 characters"
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showPassword}
@@ -130,17 +189,33 @@ export default function RegisterScreen() {
                     />
                   </TouchableOpacity>
                 </View>
+                {password.length > 0 && (
+                  <View style={styles.strengthContainer}>
+                    <View style={styles.strengthBarBg}>
+                      <View 
+                        style={[
+                          styles.strengthBarFill, 
+                          { width: getStrengthBarWidth(), backgroundColor: getStrengthColor() }
+                        ]} 
+                      />
+                    </View>
+                    <Text style={[styles.strengthLabel, { color: getStrengthColor() }]}>
+                      {getStrengthLabel()}
+                    </Text>
+                  </View>
+                )}
+                {passwordError && <Text style={styles.errorText}>{passwordError}</Text>}
               </View>
 
               {/* Confirm Password Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Confirm Password</Text>
-                <View style={styles.inputWrapper}>
-                  <Ionicons name="lock-closed-outline" size={20} color="#64748B" style={styles.inputIcon} />
+                <View style={[styles.inputWrapper, confirmPasswordError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="lock-closed-outline" size={20} color={confirmPasswordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
                     value={confirmPassword}
-                    onChangeText={setConfirmPassword}
+                    onChangeText={handleConfirmPasswordChange}
                     placeholder="Re-enter your password"
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showConfirmPassword}
@@ -160,14 +235,15 @@ export default function RegisterScreen() {
                     />
                   </TouchableOpacity>
                 </View>
+                {confirmPasswordError && <Text style={styles.errorText}>{confirmPasswordError}</Text>}
               </View>
 
               {/* Sign Up Action Button */}
               <TouchableOpacity
-                style={[styles.primaryButton, isLoading ? styles.buttonDisabled : null]}
+                style={[styles.primaryButton, isLoading || !isFormValid ? styles.buttonDisabled : null]}
                 onPress={handleSignUp}
                 activeOpacity={0.8}
-                disabled={isLoading}
+                disabled={isLoading || !isFormValid}
               >
                 {isLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
@@ -325,5 +401,38 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
     fontWeight: '700',
+  },
+  strengthContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+    paddingHorizontal: 4,
+  },
+  strengthBarBg: {
+    flex: 1,
+    height: 4,
+    backgroundColor: '#E2E8F0', // Light slate-200 border
+    borderRadius: 2,
+    marginRight: 10,
+    overflow: 'hidden',
+  },
+  strengthBarFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
+  strengthLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  inputWrapperError: {
+    borderColor: colors.danger,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.danger,
+    marginTop: 2,
+    marginLeft: 4,
   },
 });
