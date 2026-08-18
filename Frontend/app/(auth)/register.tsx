@@ -16,9 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
 import { validateEmail, validatePassword, validateConfirmPassword } from '@/utils/validation';
+import { useAuth } from '@/context/AuthContext';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { signUp } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,20 +77,28 @@ export default function RegisterScreen() {
 
     setIsLoading(true);
 
-    // Simulate Supabase registration delay
-    setTimeout(() => {
+    try {
+      const { error, user } = await signUp(email, password);
       setIsLoading(false);
-      Alert.alert(
-        'Account Created! 🎉',
-        'Your smart wardrobe account has been successfully created. Welcome aboard!',
-        [
-          {
-            text: 'Let\'s Go',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]
-      );
-    }, 1500);
+      
+      if (error) {
+        Alert.alert('Registration Failed', error.message || 'Unable to create account.');
+      } else {
+        Alert.alert(
+          'Account Created! 🎉',
+          'Your smart wardrobe account has been successfully created. Welcome aboard!',
+          [
+            {
+              text: 'Let\'s Go',
+              onPress: () => router.replace('/(tabs)'),
+            },
+          ]
+        );
+      }
+    } catch (err: any) {
+      setIsLoading(false);
+      Alert.alert('Registration Failed', err.message || 'An unexpected error occurred.');
+    }
   };
 
   const isFormValid = 

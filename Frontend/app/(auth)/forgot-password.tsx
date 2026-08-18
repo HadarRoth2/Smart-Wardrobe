@@ -16,9 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
 import { validateEmail } from '@/utils/validation';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { resetPassword } = useAuth();
 
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -40,21 +42,28 @@ export default function ForgotPasswordScreen() {
 
     setIsLoading(true);
 
-    // Simulate Supabase password reset delay
-    setTimeout(() => {
+    try {
+      const { error } = await resetPassword(email);
       setIsLoading(false);
-      setLinkSent(true);
-      Alert.alert(
-        'Email Sent! ✉️',
-        `A password reset link has been sent to "${email}". Please check your inbox and spam folders.`,
-        [
-          {
-            text: 'Back to Sign In',
-            onPress: () => router.replace('/(auth)/login'),
-          },
-        ]
-      );
-    }, 1500);
+      if (error) {
+        Alert.alert('Reset Failed', error.message || 'Unable to send password reset link.');
+      } else {
+        setLinkSent(true);
+        Alert.alert(
+          'Email Sent! ✉️',
+          `A password reset link has been sent to "${email}". Please check your inbox and spam folders.`,
+          [
+            {
+              text: 'Back to Sign In',
+              onPress: () => router.replace('/(auth)/login'),
+            },
+          ]
+        );
+      }
+    } catch (err: any) {
+      setIsLoading(false);
+      Alert.alert('Reset Failed', err.message || 'An unexpected error occurred.');
+    }
   };
 
   const isFormValid = email && !emailError;

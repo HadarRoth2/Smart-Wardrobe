@@ -16,9 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
 import { validateEmail, validatePassword } from '@/utils/validation';
+import { useAuth } from '@/context/AuthContext';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { signIn } = useAuth();
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,12 +53,18 @@ export default function LoginScreen() {
 
     setIsLoading(true);
     
-    // Simulate Supabase authentication delay
-    setTimeout(() => {
+    try {
+      const { error } = await signIn(email, password);
       setIsLoading(false);
-      // For now, redirect straight to the main tabs closet dashboard
-      router.replace('/(tabs)');
-    }, 1500);
+      if (error) {
+        Alert.alert('Sign In Failed', error.message || 'Invalid email or password.');
+      } else {
+        router.replace('/(tabs)');
+      }
+    } catch (err: any) {
+      setIsLoading(false);
+      Alert.alert('Sign In Failed', err.message || 'An unexpected error occurred.');
+    }
   };
 
   const isFormValid = email && password && !emailError && !passwordError;
