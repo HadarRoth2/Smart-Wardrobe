@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { apiClient } from './apiClient';
 
 export interface ClothingAnalysisResponse {
   image_url: string;
@@ -9,9 +10,6 @@ export interface ClothingAnalysisResponse {
   style_tags: string[];
   embedding: number[];
 }
-
-const FALLBACK_URL = 'http://localhost:8000';
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_URL;
 
 /**
  * Uploads a local image file URI to the FastAPI backend analyze pipeline.
@@ -41,9 +39,9 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
       } as any);
     }
 
-    console.log(`Sending upload request to: ${API_BASE_URL}/api/clothes/analyze`);
+    console.log('Sending upload request to: /api/clothes/analyze');
 
-    const response = await fetch(`${API_BASE_URL}/api/clothes/analyze`, {
+    const response = await apiClient('/api/clothes/analyze', {
       method: 'POST',
       body: formData,
       headers: {

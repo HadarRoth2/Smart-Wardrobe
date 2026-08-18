@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { apiClient } from './apiClient';
 
 export interface ClothingItem {
   id: string;
@@ -29,14 +30,6 @@ export interface ClothingItemFilters {
   is_in_closet?: boolean;
   user_id?: string;
 }
-
-// Configurable API base URL with smart fallback for mobile devices vs Web
-const getBaseUrl = (): string => {
-  const rootUrl = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000';
-  return `${rootUrl}/api`;
-};
-
-export const API_BASE_URL = getBaseUrl();
 
 /**
  * Helper to handle fetch responses and extract meaningful error details.
@@ -89,9 +82,9 @@ export async function fetchClothingItems(
   }
 
   const queryString = queryParams.toString();
-  const url = `${API_BASE_URL}/clothes${queryString ? `?${queryString}` : ''}`;
+  const endpoint = `/api/clothes${queryString ? `?${queryString}` : ''}`;
 
-  const response = await fetch(url, {
+  const response = await apiClient(endpoint, {
     method: 'GET',
     headers: {
       Accept: 'application/json',
@@ -105,7 +98,7 @@ export async function fetchClothingItems(
  * Fetch a single clothing item by UUID.
  */
 export async function getClothingItem(id: string): Promise<ClothingItem> {
-  const response = await fetch(`${API_BASE_URL}/clothes/${id}`, {
+  const response = await apiClient(`/api/clothes/${id}`, {
     method: 'GET',
     headers: {
       Accept: 'application/json',
@@ -121,7 +114,7 @@ export async function getClothingItem(id: string): Promise<ClothingItem> {
 export async function createClothingItem(
   itemData: ClothingItemCreate
 ): Promise<ClothingItem> {
-  const response = await fetch(`${API_BASE_URL}/clothes/`, {
+  const response = await apiClient('/api/clothes/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -140,7 +133,7 @@ export async function updateClothingItem(
   id: string,
   updates: Partial<ClothingItem>
 ): Promise<ClothingItem> {
-  const response = await fetch(`${API_BASE_URL}/clothes/${id}`, {
+  const response = await apiClient(`/api/clothes/${id}`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
@@ -158,7 +151,7 @@ export async function updateClothingItem(
 export async function deleteClothingItem(
   id: string
 ): Promise<{ detail: string }> {
-  const response = await fetch(`${API_BASE_URL}/clothes/${id}`, {
+  const response = await apiClient(`/api/clothes/${id}`, {
     method: 'DELETE',
     headers: {
       Accept: 'application/json',
