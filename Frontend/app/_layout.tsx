@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { Stack, useSegments, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -26,18 +27,30 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       // If unauthenticated and trying to view main tabs, redirect to login
       router.replace('/(auth)/login');
     } else if (user && inAuthGroup) {
-      // If authenticated and trying to view auth screens, redirect to main tabs
+      // If authenticated and trying to view auth screens, redirect directly to Home tab
       router.replace('/(tabs)');
     }
   }, [user, isLoading, segments]);
 
   if (isLoading) {
-    // Return null (or a blank screen) while recovering session to prevent screen flicker
-    return null;
+    return (
+      <View style={guardStyles.loadingContainer}>
+        <ActivityIndicator size="large" color="#111827" />
+      </View>
+    );
   }
 
   return <>{children}</>;
 }
+
+const guardStyles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#F8F9FA', // Themed slate-50 background
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -50,6 +63,7 @@ export default function RootLayout() {
             screenOptions={{
               headerShown: false,
               animation: 'fade', // Smooth fading transition
+              gestureEnabled: false, // Disable swipe back gestures
             }}
           >
             <Stack.Screen name="(auth)" />

@@ -4,12 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { colors } from '@/constants/colors';
-import { useAuth } from '@/context/AuthContext';
 import { fetchClothingItems } from '@/services/clothesApi';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { signOut } = useAuth();
   const [itemCount, setItemCount] = useState<number>(0);
 
   const loadItemCount = useCallback(async () => {
@@ -38,13 +36,6 @@ export default function HomeScreen() {
           <View style={styles.header}>
             <Text style={styles.greeting}>Welcome back 👋</Text>
             <Text style={styles.subtitle}>What are you wearing today?</Text>
-            <TouchableOpacity 
-              style={styles.logoutButton}
-              onPress={signOut}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
           </View>
 
           {/* Stat Summary Cards */}
@@ -112,22 +103,6 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 32,
-    position: 'relative', // Enable absolute positioning for children
-  },
-  logoutButton: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF', // Clean white background to match card items
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
   },
   greeting: {
     fontSize: 28,

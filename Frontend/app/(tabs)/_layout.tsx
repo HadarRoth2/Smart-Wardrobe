@@ -1,11 +1,14 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HapticTab } from '@/components/haptic-tab';
 import { colors } from '@/constants/colors';
+import { useAuth } from '@/context/AuthContext';
 
 export default function TabLayout() {
+  const { signOut } = useAuth();
+
   return (
     <Tabs
       screenOptions={{
@@ -45,6 +48,15 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color} />
           ),
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={signOut}
+              activeOpacity={0.7}
+              style={{ marginRight: 16, padding: 4 }}
+            >
+              <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
+            </TouchableOpacity>
+          ),
         }}
       />
       <Tabs.Screen
@@ -54,6 +66,15 @@ export default function TabLayout() {
           headerTitle: 'My Closet',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'grid' : 'grid-outline'} size={24} color={color} />
+          ),
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={signOut}
+              activeOpacity={0.7}
+              style={{ marginRight: 16, padding: 4 }}
+            >
+              <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
+            </TouchableOpacity>
           ),
         }}
       />
