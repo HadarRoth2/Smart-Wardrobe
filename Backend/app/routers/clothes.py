@@ -1,16 +1,20 @@
 import logging
 import asyncio
-from fastapi import APIRouter, File, UploadFile, HTTPException, status
+from fastapi import APIRouter, File, UploadFile, HTTPException, status, Depends
 from app.schemas.clothing import ClothingAnalyzeResponse
 from app.services.image_service import remove_background
 from app.services.storage_service import upload_clothing_image
 from app.services.ai_service import analyze_clothing_attributes, generate_image_embedding
+from app.core.auth import get_current_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 @router.post("/analyze", response_model=ClothingAnalyzeResponse, status_code=status.HTTP_200_OK)
-async def analyze_clothing(file: UploadFile = File(...)):
+async def analyze_clothing(
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user),
+):
     """
     Orchestrates the entire clothing analysis pipeline:
     1. Reads uploaded image.
