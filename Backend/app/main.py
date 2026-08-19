@@ -8,6 +8,7 @@ from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
 # Import models to ensure they are registered in Base.metadata for table creation
 from app.models import User, ClothingItem
+from app.core.auth import get_current_user
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -58,4 +59,15 @@ async def health_db(db: AsyncSession = Depends(get_db)):
             status_code=500,
             detail=f"Database connection check failed: {str(e)}"
         )
+
+
+@app.get("/api/auth/me")
+async def verify_auth(token: str = Depends(get_current_user)):
+    """
+    Protected test route to verify extraction of the JWT Bearer token.
+    """
+    return {
+        "status": "authenticated",
+        "raw_token": token
+    }
 
