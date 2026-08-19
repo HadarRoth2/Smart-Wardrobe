@@ -18,6 +18,9 @@ async def get_current_user(request: Request) -> str:
     FastAPI dependency that extracts, decodes, and verifies the Bearer JWT token.
     Supports both ES256 (via Supabase JWKS public keys) and HS256 (via JWT Secret).
     
+    If headers are missing, empty, or not starting with 'bearer' (case-insensitive),
+    or if signature validation/decoding fails, raises a standardized structured 401 HTTPException.
+    
     Returns:
         str: The decoded user ID (subject claim 'sub').
     """
@@ -25,7 +28,7 @@ async def get_current_user(request: Request) -> str:
     if not authorization:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
+            detail={"code": "INVALID_HEADER", "message": "Authentication header is missing or malformed"},
             headers={"WWW-Authenticate": "Bearer"},
         )
     
@@ -33,7 +36,7 @@ async def get_current_user(request: Request) -> str:
     if scheme.lower() != "bearer" or not credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
+            detail={"code": "INVALID_HEADER", "message": "Authentication header is missing or malformed"},
             headers={"WWW-Authenticate": "Bearer"},
         )
     
@@ -46,7 +49,7 @@ async def get_current_user(request: Request) -> str:
             if not jwks_client:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="SUPABASE_URL environment variable is missing. Asymmetric ES256 validation failed.",
+                    detail={"code": "CONFIG_ERROR", "message": "SUPABASE_URL environment variable is missing. Asymmetric ES256 validation failed."},
                 )
             
             # Fetch the public key from the Supabase JWKS keyset
@@ -70,7 +73,7 @@ async def get_current_user(request: Request) -> str:
         if not user_id:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token payload missing subject identifier",
+                detail={"code": "INVALID_PAYLOAD", "message": "Token payload missing user identifier"},
                 headers={"WWW-Authenticate": "Bearer"},
             )
         return user_id
@@ -78,13 +81,25 @@ async def get_current_user(request: Request) -> str:
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has expired",
+            detail={"code": "TOKEN_EXPIRED", "message": "Authentication token has expired"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except (jwt.InvalidSignatureError, jwt.DecodeError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_TOKEN", "message": "Token signature or format is invalid"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTH_FAILED", "message": "Could not validate authentication credentials"},
             headers={"WWW-Authenticate": "Bearer"},
         )
     except Exception as err:
-        print("JWT verification failed:", err)
+        print("JWT verification general error:", err)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token signature or format",
+            detail={"code": "AUTH_FAILED", "message": "Could not validate authentication credentials"},
             headers={"WWW-Authenticate": "Bearer"},
         )
