@@ -31,7 +31,7 @@ export async function apiClient(
   options: RequestInit = {}
 ): Promise<Response> {
   const authHeaders = await getAuthHeaders();
-
+  
   // Format endpoint and URL resolution cleanly
   const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
   const url = `${API_BASE_URL}${cleanPath}`;

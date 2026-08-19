@@ -82,7 +82,7 @@ export async function fetchClothingItems(
   }
 
   const queryString = queryParams.toString();
-  const endpoint = `/api/clothes${queryString ? `?${queryString}` : ''}`;
+  const endpoint = `/api/clothes/${queryString ? `?${queryString}` : ''}`;
 
   const response = await apiClient(endpoint, {
     method: 'GET',
