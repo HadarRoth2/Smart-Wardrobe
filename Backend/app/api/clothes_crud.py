@@ -19,30 +19,48 @@ from app.core.auth import get_current_user
 router = APIRouter(prefix="/clothes", tags=["Clothing CRUD"])
 
 
-@router.post(
-    "/",
-    response_model=ClothingItemResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Create a new clothing item",
-    description="Creates a new clothing item in the wardrobe. Locked to the authenticated user.",
-)
+# =====================================================================
+# DATABASE CRUD LAYER HELPER METHODS
+# =====================================================================
+
+async def get_user_clothes(
+    db: AsyncSession,
+    user_id: UUID,
+    category: Optional[str] = None,
+    season: Optional[str] = None,
+    is_in_closet: Optional[bool] = None,
+) -> List[ClothingItem]:
+    """
+    Query clothing_items filtered strictly by owner user_id.
+    """
+    stmt = select(ClothingItem).options(defer(ClothingItem.embedding)).where(ClothingItem.user_id == user_id).order_by(ClothingItem.created_at.desc())
+
+    if category is not None:
+        stmt = stmt.where(ClothingItem.category == category)
+    if season is not None:
+        stmt = stmt.where(ClothingItem.season == season)
+    if is_in_closet is not None:
+        stmt = stmt.where(ClothingItem.is_in_closet == is_in_closet)
+
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
 async def create_clothing_item(
+    db: AsyncSession,
     item_in: ClothingItemCreate,
-    user_id: str = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+    user_id: UUID,
+) -> ClothingItem:
     """
-    Create a new clothing item in the database.
+    Insert a new clothing item, automatically syncing the user row if absent.
     """
-    owner_id = UUID(user_id)
-    
     # Automatically sync/insert user from Supabase Auth to public database if they don't exist
-    user_res = await db.execute(select(User).where(User.id == owner_id))
+    user_res = await db.execute(select(User).where(User.id == user_id))
     user = user_res.scalars().first()
     if not user:
         user = User(
-            id=owner_id,
-            email=f"user_{owner_id}@smartwardrobe.app",
+            id=user_id,
+            email=f"user_{user_id}@smartwardrobe.app",
             password_hash="supabase_authenticated",
         )
         db.add(user)
@@ -62,7 +80,7 @@ async def create_clothing_item(
     # Create clothing item record
     item_data = item_in.model_dump()
     new_item = ClothingItem(
-        user_id=owner_id,
+        user_id=user_id,
         **item_data,
     )
     db.add(new_item)
@@ -70,90 +88,31 @@ async def create_clothing_item(
     return new_item
 
 
-@router.get(
-    "/",
-    response_model=List[ClothingItemListResponse],
-    summary="List clothing items",
-    description="Retrieve all clothing items belonging to the authenticated user.",
-)
-async def get_clothing_items(
-    category: Optional[str] = Query(default=None, description="Filter by clothing category"),
-    season: Optional[str] = Query(default=None, description="Filter by season"),
-    is_in_closet: Optional[bool] = Query(default=None, description="Filter by closet presence"),
-    user_id: str = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    Retrieve clothing items with optional filters.
-    """
-    owner_id = UUID(user_id)
-    stmt = select(ClothingItem).options(defer(ClothingItem.embedding)).where(ClothingItem.user_id == owner_id).order_by(ClothingItem.created_at.desc())
-
-    if category is not None:
-        stmt = stmt.where(ClothingItem.category == category)
-    if season is not None:
-        stmt = stmt.where(ClothingItem.season == season)
-    if is_in_closet is not None:
-        stmt = stmt.where(ClothingItem.is_in_closet == is_in_closet)
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-    return items
-
-
-@router.get(
-    "/{item_id}",
-    response_model=ClothingItemResponse,
-    summary="Get clothing item by ID",
-    description="Retrieve full details of a specific clothing item by UUID if owned by the user.",
-)
-async def get_clothing_item(
+async def get_clothing_item_by_id(
+    db: AsyncSession,
     item_id: UUID,
-    user_id: str = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+    user_id: UUID,
+) -> Optional[ClothingItem]:
     """
-    Fetch a single clothing item by ID.
+    Fetch a specific clothing item ensuring it belongs to the authenticated user.
     """
-    owner_id = UUID(user_id)
-    stmt = select(ClothingItem).where(ClothingItem.id == item_id, ClothingItem.user_id == owner_id)
+    stmt = select(ClothingItem).where(ClothingItem.id == item_id, ClothingItem.user_id == user_id)
     result = await db.execute(stmt)
-    item = result.scalars().first()
-
-    if not item:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Item not found or unauthorized access",
-        )
-
-    return item
+    return result.scalars().first()
 
 
-@router.put(
-    "/{item_id}",
-    response_model=ClothingItemResponse,
-    summary="Update clothing item",
-    description="Update fields of an existing clothing item owned by the user.",
-)
 async def update_clothing_item(
+    db: AsyncSession,
     item_id: UUID,
+    user_id: UUID,
     item_update: ClothingItemUpdate,
-    user_id: str = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+) -> Optional[ClothingItem]:
     """
-    Partially or fully update an existing clothing item.
+    Update clothing item fields only if the user owns it.
     """
-    owner_id = UUID(user_id)
-    stmt = select(ClothingItem).where(ClothingItem.id == item_id, ClothingItem.user_id == owner_id)
-    result = await db.execute(stmt)
-    item = result.scalars().first()
-
+    item = await get_clothing_item_by_id(db, item_id, user_id)
     if not item:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Item not found or unauthorized access",
-        )
+        return None
 
     update_data = item_update.model_dump(exclude_unset=True)
 
@@ -176,7 +135,118 @@ async def update_clothing_item(
 
     await db.commit()
     await db.refresh(item)
+    return item
 
+
+async def delete_clothing_item(
+    db: AsyncSession,
+    item_id: UUID,
+    user_id: UUID,
+) -> bool:
+    """
+    Delete the clothing item only if owned by the user.
+    """
+    item = await get_clothing_item_by_id(db, item_id, user_id)
+    if not item:
+        return False
+
+    # Delete the cloud storage image first
+    delete_clothing_image(item.image_url)
+
+    # Delete the database record
+    await db.delete(item)
+    await db.commit()
+    return True
+
+
+# =====================================================================
+# API ENDPOINTS LAYER
+# =====================================================================
+
+@router.post(
+    "/",
+    response_model=ClothingItemResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new clothing item",
+    description="Creates a new clothing item in the wardrobe. Locked to the authenticated user.",
+)
+async def create_item_endpoint(
+    item_in: ClothingItemCreate,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    return await create_clothing_item(db=db, item_in=item_in, user_id=owner_id)
+
+
+@router.get(
+    "/",
+    response_model=List[ClothingItemListResponse],
+    summary="List clothing items",
+    description="Retrieve all clothing items belonging to the authenticated user.",
+)
+async def get_items_endpoint(
+    category: Optional[str] = Query(default=None, description="Filter by clothing category"),
+    season: Optional[str] = Query(default=None, description="Filter by season"),
+    is_in_closet: Optional[bool] = Query(default=None, description="Filter by closet presence"),
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    return await get_user_clothes(
+        db=db,
+        user_id=owner_id,
+        category=category,
+        season=season,
+        is_in_closet=is_in_closet,
+    )
+
+
+@router.get(
+    "/{item_id}",
+    response_model=ClothingItemResponse,
+    summary="Get clothing item by ID",
+    description="Retrieve full details of a specific clothing item by UUID if owned by the user.",
+)
+async def get_item_endpoint(
+    item_id: UUID,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    item = await get_clothing_item_by_id(db=db, item_id=item_id, user_id=owner_id)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found or unauthorized access",
+        )
+    return item
+
+
+@router.put(
+    "/{item_id}",
+    response_model=ClothingItemResponse,
+    summary="Update clothing item",
+    description="Update fields of an existing clothing item owned by the user.",
+)
+async def update_item_endpoint(
+    item_id: UUID,
+    item_update: ClothingItemUpdate,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    item = await update_clothing_item(
+        db=db,
+        item_id=item_id,
+        user_id=owner_id,
+        item_update=item_update,
+    )
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found or unauthorized access",
+        )
     return item
 
 
@@ -185,30 +255,16 @@ async def update_clothing_item(
     summary="Delete clothing item",
     description="Delete an existing clothing item owned by the user.",
 )
-async def delete_clothing_item(
+async def delete_item_endpoint(
     item_id: UUID,
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Delete a clothing item by UUID.
-    """
     owner_id = UUID(user_id)
-    stmt = select(ClothingItem).where(ClothingItem.id == item_id, ClothingItem.user_id == owner_id)
-    result = await db.execute(stmt)
-    item = result.scalars().first()
-
-    if not item:
+    success = await delete_clothing_item(db=db, item_id=item_id, user_id=owner_id)
+    if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Item not found or unauthorized access",
         )
-
-    # Delete the cloud storage image first
-    delete_clothing_image(item.image_url)
-
-    # Delete the database record
-    await db.delete(item)
-    await db.commit()
-
     return {"detail": "Item deleted successfully"}
