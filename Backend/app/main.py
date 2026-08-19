@@ -62,12 +62,12 @@ async def health_db(db: AsyncSession = Depends(get_db)):
 
 
 @app.get("/api/auth/me")
-async def verify_auth(token: str = Depends(get_current_user)):
+async def verify_auth(user_id: str = Depends(get_current_user)):
     """
-    Protected test route to verify extraction of the JWT Bearer token.
+    Protected test route to verify signature decoding and subject claim extraction.
     """
     return {
         "status": "authenticated",
-        "raw_token": token
+        "user_id": user_id
     }
 

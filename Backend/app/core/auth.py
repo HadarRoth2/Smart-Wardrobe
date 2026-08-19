@@ -1,16 +1,25 @@
+import os
+import jwt
 from fastapi import HTTPException, status
 from fastapi.security.utils import get_authorization_scheme_param
 from starlette.requests import Request
 
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "")
+
+# Initialize JWKS client if SUPABASE_URL is provided to verify ES256 asymmetric keys
+jwks_client = None
+if SUPABASE_URL:
+    jwks_url = f"{SUPABASE_URL}/auth/v1/.well-known/jwks.json"
+    jwks_client = jwt.PyJWKClient(jwks_url)
+
 async def get_current_user(request: Request) -> str:
     """
-    FastAPI dependency that extracts and validates the Bearer JWT token from request headers.
-    
-    If headers are missing, empty, or not starting with 'bearer' (case-insensitive),
-    raises an HTTP 401 Unauthorized exception.
+    FastAPI dependency that extracts, decodes, and verifies the Bearer JWT token.
+    Supports both ES256 (via Supabase JWKS public keys) and HS256 (via JWT Secret).
     
     Returns:
-        str: The raw JWT credentials token string.
+        str: The decoded user ID (subject claim 'sub').
     """
     authorization = request.headers.get("Authorization")
     if not authorization:
@@ -28,4 +37,54 @@ async def get_current_user(request: Request) -> str:
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    return credentials
+    try:
+        # Detect token signing algorithm
+        unverified_header = jwt.get_unverified_header(credentials)
+        alg = unverified_header.get("alg", "HS256")
+        
+        if alg == "ES256":
+            if not jwks_client:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="SUPABASE_URL environment variable is missing. Asymmetric ES256 validation failed.",
+                )
+            
+            # Fetch the public key from the Supabase JWKS keyset
+            signing_key = jwks_client.get_signing_key_from_jwt(credentials)
+            payload = jwt.decode(
+                credentials,
+                signing_key.key,
+                algorithms=["ES256"],
+                options={"verify_aud": False}
+            )
+        else:
+            # Fallback to symmetric HS256 using local secret
+            payload = jwt.decode(
+                credentials,
+                SUPABASE_JWT_SECRET,
+                algorithms=["HS256"],
+                options={"verify_aud": False}
+            )
+            
+        user_id: str = payload.get("sub")
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token payload missing subject identifier",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user_id
+        
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has expired",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except Exception as err:
+        print("JWT verification failed:", err)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token signature or format",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
