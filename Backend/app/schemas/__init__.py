@@ -10,7 +10,7 @@ from app.schemas.items import (
 )
 from app.schemas.clothing import ClothingAnalyzeResponse
 from app.schemas.weather import WeatherData
-from app.schemas.context import StylingContext
+from app.schemas.context import StylingContext, ParseContextRequest, ParseContextResponse
 
 __all__ = [
     "UserBase",
@@ -24,4 +24,6 @@ __all__ = [
     "ClothingAnalyzeResponse",
     "WeatherData",
     "StylingContext",
+    "ParseContextRequest",
+    "ParseContextResponse",
 ]

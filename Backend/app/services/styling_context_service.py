@@ -1,8 +1,9 @@
+import os
 import json
 import logging
+from google import genai
 from google.genai import types
 from app.schemas.context import StylingContext
-from app.services.ai_service import client
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +38,13 @@ async def extract_styling_context(prompt_text: str) -> StylingContext:
     )
 
     try:
+        # Create a fresh client instance bound to the currently running event loop
+        # to prevent "Event loop is closed" errors when run across multiple TestClient requests.
+        api_key = os.getenv("GEMINI_API_KEY")
+        local_client = genai.Client(api_key=api_key) if api_key else genai.Client()
+
         # Call Gemini model asynchronously
-        response = await client.aio.models.generate_content(
+        response = await local_client.aio.models.generate_content(
             model='gemini-2.5-flash',
             contents=prompt_text,
             config=types.GenerateContentConfig(

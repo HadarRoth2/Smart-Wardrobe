@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import List
+from typing import List, Optional
+from app.schemas.weather import WeatherData
 
 class StylingContext(BaseModel):
     """
@@ -43,3 +44,19 @@ class StylingContext(BaseModel):
         if v is None:
             return []
         return v
+
+class ParseContextRequest(BaseModel):
+    """
+    Request payload containing natural language query and optional coordinates.
+    """
+    prompt: str = Field(..., min_length=2, description="User free-text prompt in Hebrew or English")
+    latitude: Optional[float] = Field(None, description="GPS Latitude coordinate")
+    longitude: Optional[float] = Field(None, description="GPS Longitude coordinate")
+
+class ParseContextResponse(BaseModel):
+    """
+    Response payload returning weather context, styling attributes, and request timestamp.
+    """
+    weather: Optional[WeatherData] = Field(None, description="Live weather conditions at coordinates, if provided")
+    styling_context: StylingContext = Field(..., description="Structured parsing of the styling intent")
+    timestamp: str = Field(..., description="UTC ISO format timestamp of the request execution")
