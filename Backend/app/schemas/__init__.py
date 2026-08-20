@@ -9,6 +9,7 @@ from app.schemas.items import (
     ClothingItemListResponse,
 )
 from app.schemas.clothing import ClothingAnalyzeResponse
+from app.schemas.weather import WeatherData
 
 __all__ = [
     "UserBase",
@@ -20,4 +21,5 @@ __all__ = [
     "ClothingItemResponse",
     "ClothingItemListResponse",
     "ClothingAnalyzeResponse",
+    "WeatherData",
 ]
