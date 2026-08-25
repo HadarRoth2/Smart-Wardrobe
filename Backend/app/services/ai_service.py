@@ -149,3 +149,60 @@ def generate_image_embedding(image_bytes: bytes) -> list[float]:
         logger.error(f"Failed to generate CLIP embedding: {str(e)}", exc_info=True)
         raise ValueError(f"CLIP embedding generation failed: {str(e)}") from e
 
+
+def generate_text_embedding(text: str) -> list[float]:
+    """
+    Generates a normalized 512-dimensional vector embedding of a text string using CLIP.
+    
+    Args:
+        text (str): The input text query to encode.
+        
+    Returns:
+        list[float]: A normalized list of 512 floating-point values representing the text embedding.
+    """
+    try:
+        logger.info(f"Generating text embedding for prompt: '{text}'")
+        model = get_clip_model()
+        
+        # sentence-transformers encode handles strings directly for dual-encoder models.
+        # Setting normalize_embeddings=True automatically normalizes the outputs under L2 norm.
+        embedding_numpy = model.encode(text, normalize_embeddings=True)
+        
+        embedding_list = [float(val) for val in embedding_numpy]
+        logger.info(f"Successfully generated normalized text CLIP embedding of length {len(embedding_list)}")
+        return embedding_list
+        
+    except Exception as e:
+        logger.error(f"Failed to generate text CLIP embedding: {str(e)}", exc_info=True)
+        raise ValueError(f"CLIP text embedding generation failed: {str(e)}") from e
+
+
+def build_clip_query_string(user_prompt: str, styling_context: dict) -> str:
+    """
+    Synthesizes the raw user prompt with the extracted vibes, occasion, and preferred colors
+    into a structured descriptive query string for optimized CLIP dual-encoder similarity matching.
+    
+    Args:
+        user_prompt (str): The user's original natural language prompt text.
+        styling_context (dict): The extracted styling attributes dictionary.
+        
+    Returns:
+        str: A synthesized English descriptive query string.
+    """
+    # Coerce styling context if it is a Pydantic model
+    ctx = styling_context if isinstance(styling_context, dict) else styling_context.model_dump()
+    
+    occasion = ctx.get("occasion", "casual").replace("_", " ").strip()
+    style_vibes = ctx.get("style_vibe", [])
+    preferred_colors = ctx.get("preferred_colors", [])
+    
+    # Format components
+    vibes_str = ", ".join(style_vibes) if style_vibes else "stylish"
+    colors_str = f" in {', '.join(preferred_colors)}" if preferred_colors else ""
+    
+    # Synthesize fashion description
+    query = f"a photo of a {vibes_str} outfit for a {occasion}{colors_str}"
+    logger.info(f"AI Service: Synthesized CLIP query string: '{query}'")
+    return query
+
+
