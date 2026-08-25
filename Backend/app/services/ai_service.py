@@ -149,3 +149,28 @@ def generate_image_embedding(image_bytes: bytes) -> list[float]:
         logger.error(f"Failed to generate CLIP embedding: {str(e)}", exc_info=True)
         raise ValueError(f"CLIP embedding generation failed: {str(e)}") from e
 
+
+def generate_text_embedding(text_prompt: str) -> list[float]:
+    """
+    Generates a normalized 512-dimensional vector embedding of a text prompt using CLIP.
+    
+    Args:
+        text_prompt (str): The input text description / prompt.
+        
+    Returns:
+        list[float] | None: A normalized list of 512 floating-point values representing the text embedding.
+    """
+    try:
+        if not text_prompt or not isinstance(text_prompt, str) or not text_prompt.strip():
+            return None
+        logger.info(f"Generating text embedding for prompt: '{text_prompt}' using CLIP...")
+        model = get_clip_model()
+        embedding_numpy = model.encode(text_prompt.strip(), normalize_embeddings=True)
+        embedding_list = [float(val) for val in embedding_numpy]
+        logger.info(f"Successfully generated normalized text CLIP embedding of length {len(embedding_list)}")
+        return embedding_list
+    except Exception as e:
+        logger.warning(f"Failed to generate text CLIP embedding: {str(e)}")
+        return None
+
+
