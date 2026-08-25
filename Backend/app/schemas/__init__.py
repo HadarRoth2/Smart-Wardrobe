@@ -8,7 +8,7 @@ from app.schemas.items import (
     ClothingItemResponse,
     ClothingItemListResponse,
 )
-from app.schemas.clothing import ClothingAnalyzeResponse
+from app.schemas.clothing import ClothingAnalyzeResponse, ClothingItemVectorRead
 from app.schemas.weather import WeatherData
 from app.schemas.context import StylingContext, ParseContextRequest, ParseContextResponse
 
@@ -22,6 +22,7 @@ __all__ = [
     "ClothingItemResponse",
     "ClothingItemListResponse",
     "ClothingAnalyzeResponse",
+    "ClothingItemVectorRead",
     "WeatherData",
     "StylingContext",
     "ParseContextRequest",
