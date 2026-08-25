@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { apiClient } from '@/services/apiClient';
 import { WeatherWidget } from '@/components/WeatherWidget';
+import { getCurrentCoordinates, getCityFromCoordinates } from '@/services/locationService';
 
 interface WeatherData {
   temperature: number;
@@ -36,11 +37,15 @@ interface StylingContext {
   preferred_colors: string[];
   avoid_colors: string[];
   extracted_summary_he: string;
+  target_time_of_day?: string;
+  weather_source_applied: string;
+  inferred_temperature_feeling: string;
 }
 
 interface ParseContextResponse {
   weather: WeatherData | null;
   styling_context: StylingContext;
+  weather_display_note_he: string | null;
   timestamp: string;
 }
 
@@ -57,8 +62,53 @@ export default function OutfitsScreen() {
   const [prompt, setPrompt] = useState('');
   const [selectedChipIndex, setSelectedChipIndex] = useState<number | null>(null);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<'loading' | 'resolved' | 'denied' | 'error'>('loading');
+  const [cityName, setCityName] = useState<string | null>(null);
+  const [temp, setTemp] = useState<number | null>(null);
+  const [weatherCode, setWeatherCode] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ParseContextResponse | null>(null);
+
+  // Fetch location and weather details once on screen mount
+  useEffect(() => {
+    async function resolveLocation() {
+      try {
+        const resolvedCoords = await getCurrentCoordinates();
+        if (resolvedCoords) {
+          setCoords(resolvedCoords);
+
+          // 1. Resolve city name using reverse geocoding
+          const city = await getCityFromCoordinates(resolvedCoords.latitude, resolvedCoords.longitude);
+          setCityName(city);
+
+          // 2. Fetch live temperature and weather code from Open-Meteo
+          try {
+            const response = await fetch(
+              `http://api.open-meteo.com/v1/forecast?latitude=${resolvedCoords.latitude}&longitude=${resolvedCoords.longitude}&current=temperature_2m,weather_code`
+            );
+            if (response.ok) {
+              const data = await response.json();
+              if (data.current) {
+                setTemp(Math.round(data.current.temperature_2m));
+                setWeatherCode(data.current.weather_code);
+              }
+            }
+          } catch (weatherErr) {
+            console.warn('OutfitsScreen: Failed to fetch live weather code on mount:', weatherErr);
+          }
+
+          setLocationStatus('resolved');
+        } else {
+          setLocationStatus('denied');
+        }
+      } catch (err) {
+        console.error('OutfitsScreen: Failed to resolve location on mount:', err);
+        setLocationStatus('error');
+      }
+    }
+
+    resolveLocation();
+  }, []);
 
   const handleChipPress = (index: number, text: string) => {
     if (selectedChipIndex === index) {
@@ -172,7 +222,12 @@ export default function OutfitsScreen() {
                   </View>
 
                   {/* Weather Status Widget */}
-                  <WeatherWidget onLocationResolved={(resolvedCoords) => setCoords(resolvedCoords)} />
+                  <WeatherWidget
+                    status={locationStatus}
+                    cityName={cityName}
+                    temp={temp}
+                    weatherCode={weatherCode}
+                  />
 
                   {/* Quick-Suggestion Chips */}
                   <Text style={styles.sectionLabel}>הצעות מהירות:</Text>
@@ -299,16 +354,61 @@ export default function OutfitsScreen() {
                   </View>
 
                   {/* Local Weather Details Overlay */}
-                  {result.weather && (
+                  {(result.weather || result.styling_context.weather_source_applied === 'user_explicit_override') && (
                     <View style={styles.weatherCard}>
-                      <Text style={styles.weatherCardTitle}>☀️ נתוני מזג האוויר במיקומך:</Text>
-                      <View style={styles.weatherDetails}>
-                        <Text style={styles.weatherTemp}>{Math.round(result.weather.temperature)}°C</Text>
-                        <View style={styles.weatherMetrics}>
-                          <Text style={styles.weatherMetricText}>טמפ' מורגשת: {Math.round(result.weather.apparent_temperature)}°C</Text>
-                          <Text style={styles.weatherMetricText}>גשם: {result.weather.is_rainy ? 'כן 🌧️' : 'לא ☀️'}</Text>
+                      {result.styling_context.weather_source_applied === 'user_explicit_override' ? (
+                        // Case A: User Explicit Override (Irrelevant local GPS details are hidden)
+                        <View style={styles.weatherCardOverride}>
+                          <View style={styles.weatherOverrideHeader}>
+                            <Ionicons 
+                              name={
+                                result.styling_context.inferred_temperature_feeling === 'freezing' || 
+                                result.styling_context.inferred_temperature_feeling === 'cold'
+                                  ? 'snow-outline'
+                                  : result.styling_context.inferred_temperature_feeling === 'hot' || 
+                                    result.styling_context.inferred_temperature_feeling === 'warm'
+                                    ? 'sunny-outline'
+                                    : 'partly-sunny-outline'
+                              } 
+                              size={24} 
+                              color="#D97706" 
+                              style={{ marginLeft: 8 }}
+                            />
+                            <Text style={styles.weatherCardTitle}>התאמה אישית למזג אוויר מבוקש</Text>
+                          </View>
+                          <Text style={styles.weatherCardText}>
+                            {result.weather_display_note_he}
+                          </Text>
+                          <Text style={styles.weatherCardSubText}>
+                            הלוק הותאם לפי תנאי מזג האוויר שציינת בבקשה ולא לפי מיקומך הנוכחי.
+                          </Text>
                         </View>
-                      </View>
+                      ) : (
+                        // Case B: GPS Weather (Live or Forecast)
+                        <View>
+                          <Text style={styles.weatherCardTitle}>
+                            {result.styling_context.weather_source_applied === 'gps_forecast_weather' 
+                              ? '☀️ נתוני תחזית מזג האוויר:' 
+                              : '☀️ נתוני מזג האוויר במיקומך:'}
+                          </Text>
+                          <View style={styles.weatherDetails}>
+                            {result.weather && (
+                              <Text style={styles.weatherTemp}>{Math.round(result.weather.temperature)}°C</Text>
+                            )}
+                            <View style={styles.weatherMetrics}>
+                              {result.weather && (
+                                <>
+                                  <Text style={styles.weatherMetricText}>טמפ' מורגשת: {Math.round(result.weather.apparent_temperature)}°C</Text>
+                                  <Text style={styles.weatherMetricText}>גשם: {result.weather.is_rainy ? 'כן 🌧️' : 'לא ☀️'}</Text>
+                                </>
+                              )}
+                              <Text style={[styles.weatherMetricText, { color: '#B45309', marginTop: 4, fontWeight: '700' }]}>
+                                {result.weather_display_note_he}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      )}
                     </View>
                   )}
 
@@ -580,12 +680,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#D97706',
     textAlign: 'right',
-    marginBottom: 10,
   },
   weatherDetails: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 10,
   },
   weatherTemp: {
     fontSize: 26,
@@ -600,6 +700,27 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textSecondary,
     marginBottom: 2,
+  },
+  weatherCardOverride: {
+    alignItems: 'flex-end',
+  },
+  weatherOverrideHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  weatherCardText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#B45309',
+    textAlign: 'right',
+    marginBottom: 4,
+  },
+  weatherCardSubText: {
+    fontSize: 12,
+    color: '#D97706',
+    textAlign: 'right',
+    lineHeight: 16,
   },
   resetButton: {
     backgroundColor: '#FAFAFA',

@@ -22,19 +22,24 @@ async def extract_styling_context(prompt_text: str) -> StylingContext:
     
     system_instruction = (
         "You are an expert AI fashion stylist. Your task is to analyze the user's styling prompt "
-        "and extract specific attributes: the target occasion, aesthetic vibes/tags, formality rating, "
-        "layering requirements, and explicitly preferred or excluded colors. "
-        "Additionally, summarize the styling intent in exactly one concise sentence in Hebrew.\n\n"
-        "Guidelines:\n"
-        "- occasion: Select or suggest a fitting context (e.g. casual, work, date_night, wedding, party, workout)\n"
-        "- style_vibe: Extract keywords representing style/vibe (e.g. elegant, sporty, minimalist, boho, chic)\n"
-        "- formality_level: Value between 1 (very casual) and 5 (highly formal/black tie)\n"
-        "- layer_constraints: Choose strictly from 'single_layer', 'light_layer', or 'heavy_layer'. "
-        "If the prompt indicates warm/summer conditions, use 'single_layer'. If mild/cool/spring/autumn, use 'light_layer'. "
-        "If freezing/winter/snowing/rainy/outdoor sports in cold, use 'heavy_layer'.\n"
-        "- preferred_colors: List colors mentioned that they WANT to wear.\n"
-        "- avoid_colors: List colors mentioned that they WANT to avoid.\n"
-        "- extracted_summary_he: Create a clean, natural Hebrew sentence summarizing their intent (e.g., 'לבוש אלגנטי לחתונה עם העדפה לצבע כחול והימנעות מאדום')."
+        "and extract specific attributes: the target occasion, vibes, formality rating, "
+        "layering requirements, and preferred/avoided colors. "
+        "Additionally, summarize the styling intent in exactly one Hebrew sentence.\n\n"
+        "Analyze the time of day and weather mentions to populate these fields:\n"
+        "- target_time_of_day: 'morning' (if they specify morning/בוקר), 'afternoon' (afternoon/צהריים), "
+        "'evening' (evening/ערב), 'night' (night/לילה), or 'current' (default if no specific time is mentioned).\n"
+        "- inferred_temperature_feeling: 'freezing' (e.g. קפוא, מושלג), 'cold' (e.g. קר, קריר), 'mild' (default/neutral), "
+        "'warm' (e.g. חמים, חם), 'hot' (e.g. שרב, חם מאוד).\n"
+        "- weather_source_applied: Analyze the prompt to decide which logic to apply:\n"
+        "  1. Set to 'user_explicit_override' if the user explicitly mentions a temperature feel (e.g. 'קר לי', 'חם'), "
+        "     weather condition (e.g. 'גשום', 'שרב'), or destination weather (e.g. 'פריז הקפואה') in the prompt text.\n"
+        "  2. Set to 'gps_forecast_weather' if they do not explicitly mention weather but specify a specific future time of day "
+        "     (e.g. 'בערב', 'לבוקר').\n"
+        "  3. Set to 'gps_live_weather' if neither explicit weather nor a future time window is mentioned.\n\n"
+        "Guidelines for layer_constraints:\n"
+        "- Must be one of: 'single_layer', 'light_layer', or 'heavy_layer'.\n"
+        "- If weather_source_applied is 'user_explicit_override', base layer_constraints solely on their text: "
+        "  'heavy_layer' for cold/freezing/rainy/snowy, 'light_layer' for mild/cool, and 'single_layer' for warm/hot."
     )
 
     try:
@@ -73,5 +78,8 @@ async def extract_styling_context(prompt_text: str) -> StylingContext:
             layer_constraints="single_layer",
             preferred_colors=[],
             avoid_colors=[],
-            extracted_summary_he="בקשת סטיילינג כללית ליום יום."
+            extracted_summary_he="בקשת סטיילינג כללית ליום יום.",
+            target_time_of_day="current",
+            weather_source_applied="default",
+            inferred_temperature_feeling="mild"
         )

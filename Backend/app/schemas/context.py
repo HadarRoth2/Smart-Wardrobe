@@ -37,6 +37,18 @@ class StylingContext(BaseModel):
         ..., 
         description="A concise one-sentence Hebrew summary describing the user's styling intent"
     )
+    target_time_of_day: Optional[str] = Field(
+        default="current",
+        description="Target time window of the day: 'morning', 'afternoon', 'evening', 'night', 'current'"
+    )
+    weather_source_applied: str = Field(
+        default="default",
+        description="Source of weather logic applied: 'user_explicit_override', 'gps_live_weather', 'gps_forecast_weather', 'default'"
+    )
+    inferred_temperature_feeling: str = Field(
+        default="mild",
+        description="Inferred or explicitly mentioned temperature feeling in the text: 'freezing', 'cold', 'mild', 'warm', 'hot'"
+    )
 
     @field_validator("preferred_colors", "avoid_colors", mode="before")
     @classmethod
@@ -58,5 +70,6 @@ class ParseContextResponse(BaseModel):
     Response payload returning weather context, styling attributes, and request timestamp.
     """
     weather: Optional[WeatherData] = Field(None, description="Live weather conditions at coordinates, if provided")
-    styling_context: StylingContext = Field(..., description="Structured parsing of the styling intent")
+    styling_context: StylingContext
+    weather_display_note_he: Optional[str] = Field(None, description="Descriptive Hebrew label explaining the weather source logic applied")
     timestamp: str = Field(..., description="UTC ISO format timestamp of the request execution")

@@ -1,59 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
-import { getCurrentCoordinates, getCityFromCoordinates } from '@/services/locationService';
 
 interface WeatherWidgetProps {
-  onLocationResolved: (coords: { latitude: number; longitude: number } | null) => void;
+  status: 'loading' | 'resolved' | 'denied' | 'error';
+  cityName: string | null;
+  temp: number | null;
+  weatherCode: number | null;
 }
 
-export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ onLocationResolved }) => {
-  const [status, setStatus] = useState<'loading' | 'resolved' | 'denied' | 'error'>('loading');
-  const [cityName, setCityName] = useState<string | null>(null);
-  const [temp, setTemp] = useState<number | null>(null);
-  const [weatherCode, setWeatherCode] = useState<number | null>(null);
-
-  useEffect(() => {
-    async function resolveLocation() {
-      try {
-        const resolvedCoords = await getCurrentCoordinates();
-        if (resolvedCoords) {
-          // 1. Resolve city name
-          const city = await getCityFromCoordinates(resolvedCoords.latitude, resolvedCoords.longitude);
-          setCityName(city);
-
-          // 2. Fetch live temperature and weather code from Open-Meteo
-          try {
-            const response = await fetch(
-              `https://api.open-meteo.com/v1/forecast?latitude=${resolvedCoords.latitude}&longitude=${resolvedCoords.longitude}&current=temperature_2m,weather_code`
-            );
-            if (response.ok) {
-              const data = await response.json();
-              if (data.current) {
-                setTemp(Math.round(data.current.temperature_2m));
-                setWeatherCode(data.current.weather_code);
-              }
-            }
-          } catch (weatherErr) {
-            console.warn('WeatherWidget: Failed to fetch live weather code:', weatherErr);
-          }
-
-          setStatus('resolved');
-          onLocationResolved(resolvedCoords);
-        } else {
-          setStatus('denied');
-          onLocationResolved(null);
-        }
-      } catch (err) {
-        setStatus('error');
-        onLocationResolved(null);
-      }
-    }
-
-    resolveLocation();
-  }, []);
-
+export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
+  status,
+  cityName,
+  temp,
+  weatherCode,
+}) => {
   const getWeatherIcon = (code: number | null): any => {
     if (code === null) return 'location-outline';
     if (code === 0) return 'sunny-outline';
