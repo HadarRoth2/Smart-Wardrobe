@@ -30,6 +30,8 @@ class OutfitResponse(BaseModel):
     total_score: float
     edge_score: float
     relevance_score: float
+    rationale: Optional[str] = Field(default=None, description="Personalized Hebrew stylist fashion explanation")
+
 
 
 class RecommendationResponse(BaseModel):

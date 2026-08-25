@@ -22,7 +22,7 @@ from app.schemas.recommendation import (
 )
 from app.services.graph_service import WardrobeGraphBuilder
 from app.services.recommendation_engine import OutfitRecommendationEngine
-from app.services.ai_service import generate_text_embedding
+from app.services.ai_service import generate_text_embedding, generate_outfit_rationale
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
     description=(
         "Generates optimal outfit recommendations for the authenticated user's available closet items "
         "using a k-Partite NetworkX graph engine, fashion color/pattern compatibility scoring, "
-        "and optional prompt context relevance."
+        "and personalized Gemini Hebrew stylist rationale explanations."
     ),
 )
 async def generate_recommendations(
@@ -113,9 +113,16 @@ async def generate_recommendations(
         require_outerwear=req.require_outerwear,
     )
 
-    # 7. Format response
+    # 7. Generate Hebrew stylist rationales in parallel for all returned outfits
+    rationale_tasks = [
+        generate_outfit_rationale(outfit.get("items", []), user_prompt=req.prompt)
+        for outfit in outfits_raw
+    ]
+    rationales = await asyncio.gather(*rationale_tasks) if rationale_tasks else []
+
+    # 8. Format response
     formatted_outfits: List[OutfitResponse] = []
-    for outfit in outfits_raw:
+    for outfit, rationale in zip(outfits_raw, rationales):
         item_responses = [
             OutfitItemResponse(
                 id=str(it.get("id", "")),
@@ -134,6 +141,7 @@ async def generate_recommendations(
                 total_score=float(outfit.get("total_score", 0.0)),
                 edge_score=float(outfit.get("edge_score", 0.0)),
                 relevance_score=float(outfit.get("relevance_score", 0.0)),
+                rationale=rationale,
             )
         )
 
