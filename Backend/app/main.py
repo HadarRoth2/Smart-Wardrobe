@@ -17,6 +17,21 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         await conn.run_sync(Base.metadata.create_all)
+        
+    # Preload CLIP model during startup to optimize first-request latency
+    try:
+        import logging
+        from app.services.ai_service import get_clip_model
+        import asyncio
+        startup_logger = logging.getLogger("app.main")
+        startup_logger.info("[STARTUP] Preloading CLIP model 'clip-ViT-B-32'...")
+        await asyncio.to_thread(get_clip_model)
+        startup_logger.info("[STARTUP] CLIP model preloaded successfully.")
+    except Exception as e:
+        import logging
+        startup_logger = logging.getLogger("app.main")
+        startup_logger.error(f"[STARTUP] Failed to preload CLIP model: {e}")
+        
     yield
 
 app = FastAPI(title="Smart Wardrobe API", lifespan=lifespan)
