@@ -206,3 +206,57 @@ def build_clip_query_string(user_prompt: str, styling_context: dict) -> str:
     return query
 
 
+async def generate_outfit_rationale(items: list[dict], user_prompt: str | None = None) -> str:
+    """
+    Generates a personalized, chic Hebrew fashion rationale for a recommended outfit using Gemini LLM.
+    Includes a dynamic rule-based Hebrew fallback if the API call fails or times out.
+    """
+    try:
+        item_descs = []
+        for it in items:
+            name = it.get("name", "פריט לבוש")
+            cat = it.get("category", "")
+            color = it.get("color_hex", "")
+            tags = ", ".join(it.get("style_tags") or [])
+            item_descs.append(f"- {name} (קטגוריה: {cat}, צבע: {color}, תגיות: {tags})")
+
+        items_text = "\n".join(item_descs)
+        prompt_info = f"\nאירוע/בקשת המשתמש: '{user_prompt}'" if user_prompt else ""
+
+        user_content = (
+            f"הנה פריטי התלבושת הנבחרת:\n{items_text}{prompt_info}\n\n"
+            "יש לספק הסבר אופנתי קצר ורהוט (1-2 משפטים) בעברית מדוע השילוב הזה עובד מצוין."
+        )
+
+        sys_instruction = (
+            "אתה סטייליסט אישי מקצועי, צעיר ושיקי. "
+            "תפקידך לספק הסבר אופנתי קצר, מעצים ורהוט (1-2 משפטים בלבד) בעברית מודרנית וטבעית, "
+            "המסביר מדוע שילוב הפריטים המוצע יוצר לוק מושלם, הרמוני ומותאם לאירוע או לבקשה. "
+            "שמור על סגנון קליל, אלגנטי ומחמיא המתאים לתצוגה בכרטיסייה באפליקציית מובייל."
+        )
+
+        logger.info("Generating Hebrew outfit rationale using Gemini API...")
+        response = await client.aio.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=[user_content],
+            config=types.GenerateContentConfig(
+                system_instruction=sys_instruction,
+                temperature=0.7,
+            )
+        )
+
+        text = response.text.strip() if response and response.text else ""
+        if text:
+            return text
+
+    except Exception as e:
+        logger.warning(f"Gemini outfit rationale generation failed/fallback used: {str(e)}")
+
+    # Dynamic Hebrew rule-based fallback
+    names = [it.get("name", "פריט") for it in items[:3]]
+    if len(names) >= 2:
+        return f"שילוב הרמוני ומאוזן בין {names[0]} ל-{names[1]} שיוצר מראה שלם, אלגנטי ונקי."
+    return "שילוב הרמוני ומאוזן בין פריטי הלבוש שיוצר מראה שלם, אלגנטי ונקי."
+
+
+

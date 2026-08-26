@@ -45,7 +45,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register API routers
 app.include_router(clothes_crud.router, prefix="/api")
 app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
 app.include_router(recommendations_router, prefix="/api")
