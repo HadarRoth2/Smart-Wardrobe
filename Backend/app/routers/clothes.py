@@ -32,17 +32,20 @@ async def analyze_clothing(
         )
         
     try:
-        logger.info(f"Pipeline triggered for file: {file.filename} (Type: {file.content_type})")
+        logger.info(f"[UPLOAD PIPELINE] Starting for file: {file.filename} (Type: {file.content_type})")
         
         # Read raw image bytes
+        logger.info("[UPLOAD PIPELINE] Step 0: Reading raw image bytes...")
         raw_bytes = await file.read()
+        logger.info(f"[UPLOAD PIPELINE] Step 0 completed. Read {len(raw_bytes)} bytes.")
         
         # Step A: Background removal
         try:
-            logger.info("Pipeline Step A: Running background removal...")
+            logger.info("[UPLOAD PIPELINE] Step A: Starting background removal...")
             processed_bytes = remove_background(raw_bytes)
+            logger.info(f"[UPLOAD PIPELINE] Step A completed. Processed image size: {len(processed_bytes)} bytes.")
         except Exception as e:
-            logger.error(f"Pipeline Step A failed: {str(e)}")
+            logger.error(f"[UPLOAD PIPELINE] Step A failed: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Background removal failed: {str(e)}"
@@ -50,24 +53,40 @@ async def analyze_clothing(
             
         # Steps B, C, D: Run upload, metadata extraction, and embedding generation in parallel to minimize latency
         try:
-            logger.info("Pipeline: Launching Storage upload, Gemini Vision, and CLIP in parallel...")
-            task_upload = asyncio.to_thread(upload_clothing_image, processed_bytes)
-            task_metadata = analyze_clothing_attributes(processed_bytes)
-            task_clip = asyncio.to_thread(generate_image_embedding, processed_bytes)
+            logger.info("[UPLOAD PIPELINE] Launching parallel tasks: Storage upload, Gemini Vision, and CLIP...")
+            
+            async def logged_upload():
+                logger.info("[UPLOAD PIPELINE] Task B (Storage Upload): Started...")
+                res = await asyncio.to_thread(upload_clothing_image, processed_bytes)
+                logger.info("[UPLOAD PIPELINE] Task B (Storage Upload): Completed.")
+                return res
+
+            async def logged_metadata():
+                logger.info("[UPLOAD PIPELINE] Task C (Gemini Vision): Started...")
+                res = await analyze_clothing_attributes(processed_bytes)
+                logger.info("[UPLOAD PIPELINE] Task C (Gemini Vision): Completed.")
+                return res
+
+            async def logged_clip():
+                logger.info("[UPLOAD PIPELINE] Task D (CLIP Embedding): Started...")
+                res = await asyncio.to_thread(generate_image_embedding, processed_bytes)
+                logger.info("[UPLOAD PIPELINE] Task D (CLIP Embedding): Completed.")
+                return res
 
             image_url, metadata, embedding = await asyncio.gather(
-                task_upload,
-                task_metadata,
-                task_clip
+                logged_upload(),
+                logged_metadata(),
+                logged_clip()
             )
+            logger.info("[UPLOAD PIPELINE] Parallel tasks successfully completed.")
         except Exception as e:
-            logger.error(f"Parallel pipeline execution failed: {str(e)}")
+            logger.error(f"[UPLOAD PIPELINE] Parallel pipeline execution failed: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Parallel pipeline processing failed: {str(e)}"
             )
             
-        logger.info("Pipeline executed successfully. Preparing response...")
+        logger.info("[UPLOAD PIPELINE] Pipeline executed successfully. Preparing response...")
         
         return ClothingAnalyzeResponse(
             image_url=image_url,

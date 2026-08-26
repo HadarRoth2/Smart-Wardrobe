@@ -46,6 +46,28 @@ async def get_user_clothes(
     return list(result.scalars().all())
 
 
+async def get_available_user_clothing(
+    db: AsyncSession,
+    user_id: UUID,
+    category: Optional[str] = None,
+) -> List[ClothingItem]:
+    """
+    Fetch clothing items belonging to the user that are currently in the closet
+    and have a valid visual embedding vector. Optionally filters by category.
+    """
+    stmt = select(ClothingItem).where(
+        ClothingItem.user_id == user_id,
+        ClothingItem.is_in_closet == True,
+        ClothingItem.embedding.isnot(None),
+    )
+
+    if category is not None:
+        stmt = stmt.where(ClothingItem.category == category)
+
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
 async def create_clothing_item(
     db: AsyncSession,
     item_in: ClothingItemCreate,
