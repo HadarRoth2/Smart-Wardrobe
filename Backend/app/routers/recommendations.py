@@ -195,7 +195,7 @@ async def generate_recommendations(
             logger.warning(f"Failed to generate text prompt embedding, falling back to pure edge scoring: {str(e)}")
             query_embedding = None
 
-    # 5. Fetch user style profile for personalization centroid (EPIC-3 Sub-Task 1.4)
+    # 5. Fetch user style profile and wear recency penalties (EPIC-3 Sub-Tasks 1.4 & 2.1)
     target_category = None
     if req.styling_context and isinstance(req.styling_context, dict):
         vibes = req.styling_context.get("style_vibe") or []
@@ -205,6 +205,7 @@ async def generate_recommendations(
             target_category = str(req.styling_context.get("occasion"))
 
     user_style_centroid = None
+    item_recency_penalties = None
     try:
         from app.services.personalization_service import PersonalizationService
         personalization_svc = PersonalizationService()
@@ -217,20 +218,27 @@ async def generate_recommendations(
             profiles = await personalization_svc.get_all_user_style_profiles(db=db, user_id=owner_id)
             if profiles and profiles[0].centroid_embedding:
                 user_style_centroid = profiles[0].centroid_embedding
+
+        # Fetch recency penalties for all items in wardrobe
+        item_ids = [it.id for it in clothing_items]
+        item_recency_penalties = await personalization_svc.calculate_recency_penalty(
+            db=db, user_id=owner_id, item_ids=item_ids, lambda_decay=3.0
+        )
     except Exception as e:
-        logger.warning(f"Failed to fetch user style profile for personalization: {str(e)}")
+        logger.warning(f"Failed to fetch user personalization profiles/recency penalties: {str(e)}")
 
     # 6. Construct in-memory Wardrobe Graph
     builder = WardrobeGraphBuilder()
     graph = builder.build_user_wardrobe_graph(item_dicts)
 
-    # 7. Run Max-Weight Clique Outfit Recommendation Engine with Personalization
+    # 7. Run Max-Weight Clique Outfit Recommendation Engine with Personalization & Recency
     engine = OutfitRecommendationEngine()
     outfits_raw = engine.find_best_outfits(
         graph=graph,
         query_embedding=query_embedding,
         styling_context=req.styling_context,
         user_style_centroid=user_style_centroid,
+        item_recency_penalties=item_recency_penalties,
         top_k=req.top_k,
         require_outerwear=req.require_outerwear,
         shuffle=req.shuffle,
@@ -265,6 +273,7 @@ async def generate_recommendations(
                 edge_score=float(outfit.get("edge_score", 0.0)),
                 relevance_score=float(outfit.get("relevance_score", 0.0)),
                 style_score=float(outfit.get("style_score", 0.0)),
+                recency_penalty=float(outfit.get("recency_penalty", 1.0)),
                 rationale=rationale,
             )
         )

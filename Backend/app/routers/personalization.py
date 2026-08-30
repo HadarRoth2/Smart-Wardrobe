@@ -15,8 +15,13 @@ from app.schemas.personalization import (
     InteractionCreateRequest,
     InteractionResponse,
     UserStyleProfileResponse,
+    WearLogCreateRequest,
+    WearLogResponse,
+    BatchWearLogResponse,
 )
+from app.models import WearLog
 from app.services.personalization_service import PersonalizationService
+from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,68 @@ async def record_interaction(
         )
 
 
+@router.post("/wear-logs", response_model=BatchWearLogResponse, status_code=status.HTTP_201_CREATED)
+async def log_item_or_outfit_wear(
+    payload: WearLogCreateRequest,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Logs clothing items or an outfit as worn, recording history for exponential decay recency penalties
+    and triggering positive reinforcement in the user's style taste profile.
+    """
+    item_ids = []
+    if payload.clothing_item_ids:
+        item_ids = list(payload.clothing_item_ids)
+    elif payload.clothing_item_id:
+        item_ids = [payload.clothing_item_id]
+
+    if not item_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Must provide either clothing_item_id or clothing_item_ids.",
+        )
+
+    try:
+        created_logs = await service.record_wear_event(
+            db=db,
+            user_id=user_id,
+            clothing_item_ids=item_ids,
+            outfit_id=payload.outfit_id,
+            style_category=payload.style_category,
+            worn_at=payload.worn_at,
+        )
+        return BatchWearLogResponse(
+            logged_items_count=len(created_logs),
+            logs=created_logs,
+        )
+    except Exception as e:
+        logger.error(f"Failed to record wear log: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to record wear log: {str(e)}",
+        )
+
+
+@router.get("/wear-logs", response_model=List[WearLogResponse])
+async def get_recent_wear_logs(
+    limit: int = 50,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Retrieves recent clothing wear history logs for the authenticated user.
+    """
+    stmt = (
+        select(WearLog)
+        .where(WearLog.user_id == UUID(user_id))
+        .order_by(WearLog.worn_at.desc())
+        .limit(limit)
+    )
+    res = await db.execute(stmt)
+    return list(res.scalars().all())
+
+
 @router.get("/profiles", response_model=List[UserStyleProfileResponse])
 async def get_all_user_profiles(
     user_id: str = Depends(get_current_user),
@@ -90,3 +157,4 @@ async def get_category_style_profile(
             detail=f"No style profile found for category '{style_category}'.",
         )
     return profile
+

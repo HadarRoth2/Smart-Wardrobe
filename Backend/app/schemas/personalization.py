@@ -50,8 +50,10 @@ class InteractionResponse(BaseModel):
 
 
 class WearLogCreateRequest(BaseModel):
-    clothing_item_id: UUID = Field(..., description="UUID of the clothing item worn")
+    clothing_item_id: Optional[UUID] = Field(None, description="UUID of a single clothing item worn")
+    clothing_item_ids: Optional[List[UUID]] = Field(None, description="List of clothing item UUIDs worn together in an outfit")
     outfit_id: Optional[UUID] = Field(None, description="Optional UUID of the outfit worn")
+    style_category: Optional[str] = Field(None, description="Optional style category context for personalizing style centroid on wear")
     worn_at: Optional[datetime] = Field(None, description="Timestamp of wear, defaults to current time if omitted")
 
 
@@ -63,3 +65,9 @@ class WearLogResponse(BaseModel):
     worn_at: datetime = Field(..., description="Timestamp when the item was worn")
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class BatchWearLogResponse(BaseModel):
+    logged_items_count: int = Field(..., description="Number of items logged as worn")
+    logs: List[WearLogResponse] = Field(..., description="List of created wear log records")
+

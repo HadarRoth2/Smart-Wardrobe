@@ -20,6 +20,7 @@ from app.schemas.personalization import (
     InteractionResponse,
     WearLogCreateRequest,
     WearLogResponse,
+    BatchWearLogResponse,
 )
 
 __all__ = [
@@ -45,4 +46,5 @@ __all__ = [
     "InteractionResponse",
     "WearLogCreateRequest",
     "WearLogResponse",
+    "BatchWearLogResponse",
 ]

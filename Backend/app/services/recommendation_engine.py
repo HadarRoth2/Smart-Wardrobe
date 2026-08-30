@@ -1,6 +1,11 @@
 """
 Max-Weight Clique Outfit Recommendation Engine.
 Searches the in-memory NetworkX k-Partite wardrobe graph for optimal mutually compatible outfit combinations.
+Incorporates:
+- Multi-edge compatibility scoring
+- Contextual & semantic prompt relevance
+- Adaptive taste centroid alignment (EPIC-3 Personalization)
+- Exponential decay wear recency penalties (EPIC-3 Recency)
 """
 
 import heapq
@@ -23,95 +28,41 @@ def compute_metadata_relevance(node_data: Dict[str, Any], styling_context: Dict[
     """
     # 1. Color Filtering: If color matches any avoided colors, penalize heavily
     color_hex = str(node_data.get("color_hex", "")).strip().lower()
-    avoid_colors = [str(c).strip().lower() for c in styling_context.get("avoid_colors", []) if c]
-    
-    # Simple color name/hex approximations
-    color_name_map = {
-        "black": "#000000", "שחור": "#000000",
-        "white": "#ffffff", "לבן": "#ffffff",
-        "red": "#ff0000", "אדום": "#ff0000",
-        "blue": "#0000ff", "כחול": "#0000ff",
-        "green": "#008000", "ירוק": "#008000",
-        "yellow": "#ffff00", "צהוב": "#ffff00",
-        "pink": "#ffc0cb", "ורוד": "#ffc0cb",
-        "purple": "#800080", "סגול": "#800080",
-        "brown": "#a52a2a", "חום": "#a52a2a",
-        "grey": "#808080", "gray": "#808080", "אפור": "#808080",
-        "beige": "#f5f5dc", "בז'": "#f5f5dc",
-    }
-    
-    for ac in avoid_colors:
-        if ac == color_hex:
-            return -10.0
-        if ac in color_name_map and color_name_map[ac] == color_hex:
-            return -10.0
-        item_name = str(node_data.get("name", "")).lower()
-        if ac in item_name:
-            return -10.0
-        
-    score = 0.0
-    style_tags = [str(t).strip().lower() for t in node_data.get("style_tags", []) if t]
-    category = str(node_data.get("category", "")).strip().lower()
-    
-    # Occasion and style vibe flags
-    occasion = str(styling_context.get("occasion", "")).strip().lower()
-    style_vibes = [str(v).strip().lower() for v in styling_context.get("style_vibe", []) if v]
-    
-    is_sporty = (occasion == "sports") or any(v in style_vibes for v in ("sporty", "sports", "activewear", "gym"))
-    is_formal = (occasion in ("formal", "business", "work")) or any(v in style_vibes for v in ("formal", "elegant", "office", "business", "professional"))
-    is_date = (occasion in ("date_night", "party", "social")) or any(v in style_vibes for v in ("romantic", "date", "party", "chic"))
-    
-    # 2. Sporty Alignment
-    if is_sporty:
-        if any(tag in style_tags for tag in ("sporty", "sports", "activewear", "gym", "comfortable", "casual")):
-            score += 0.5
-        if any(tag in style_tags for tag in ("formal", "elegant", "office", "business", "chic", "party")):
-            score -= 0.8
-        if category == "shoes" and any(tag in style_tags for tag in ("heels", "sandals", "boots", "loafers")):
-            score -= 0.8
-            
-    # 3. Formal/Elegant Alignment
-    if is_formal:
-        if any(tag in style_tags for tag in ("formal", "elegant", "office", "business", "work", "chic")):
-            score += 0.5
-        if any(tag in style_tags for tag in ("sporty", "activewear", "streetwear", "casual")):
-            score -= 0.6
-        if category == "shoes" and any(tag in style_tags for tag in ("sneakers", "sporty")):
-            score -= 0.6
-            
-    # 4. Date Night Alignment
-    if is_date:
-        if any(tag in style_tags for tag in ("chic", "elegant", "romantic", "date", "party", "night")):
-            score += 0.4
-        if any(tag in style_tags for tag in ("sporty", "activewear")):
-            score -= 0.6
-        if category == "shoes" and any(tag in style_tags for tag in ("sneakers", "sporty")):
-            score -= 0.5
+    avoided_colors = [c.strip().lower() for c in (styling_context.get("avoid_colors") or [])]
+    if color_hex in avoided_colors:
+        return -10.0  # Hard negative / filter
 
-    # 5. General Vibe matching
-    for vibe in style_vibes:
-        if vibe in style_tags:
-            score += 0.2
-            
-    # 6. Formality matching
-    formality_level = styling_context.get("formality_level", 1)
-    if formality_level >= 4:
-        if any(tag in style_tags for tag in ("formal", "elegant", "chic")):
-            score += 0.3
-        if any(tag in style_tags for tag in ("sporty", "casual")):
-            score -= 0.5
-    elif formality_level <= 2:
-        if any(tag in style_tags for tag in ("casual", "comfortable", "basic")):
-            score += 0.2
-        if any(tag in style_tags for tag in ("formal", "elegant")):
-            score -= 0.4
-            
-    return score
+    relevance_boost = 0.0
+
+    # 2. Preferred Colors Boost
+    preferred_colors = [c.strip().lower() for c in (styling_context.get("preferred_colors") or [])]
+    if color_hex in preferred_colors:
+        relevance_boost += 0.4
+
+    # 3. Formality Alignment
+    context_formality = styling_context.get("formality")
+    if context_formality:
+        item_tags = [t.lower() for t in (node_data.get("style_tags") or [])]
+        if context_formality.lower() in item_tags:
+            relevance_boost += 0.3
+
+    # 4. Style Vibe Alignment
+    style_vibes = [v.lower() for v in (styling_context.get("style_vibe") or [])]
+    if style_vibes:
+        item_tags = [t.lower() for t in (node_data.get("style_tags") or [])]
+        overlap = set(style_vibes) & set(item_tags)
+        if overlap:
+            relevance_boost += 0.3 * len(overlap)
+
+    return float(min(1.0, max(-1.0, relevance_boost)))
 
 
 class OutfitRecommendationEngine:
     """
-    Max-Weight Clique Outfit Recommendation Engine.
+    Candidate Generation & Ranking Engine for smart wardrobe outfits.
+    Evaluates subgraphs/cliques in the user wardrobe graph and scores combinations using:
+    S_composite = w_compat * S_edges + w_context * S_relevance + w_style * S_style
+    S_final = S_composite * P_outfit_recency
     """
 
     def find_best_outfits(
@@ -120,6 +71,7 @@ class OutfitRecommendationEngine:
         query_embedding: Optional[List[float]] = None,
         styling_context: Optional[Dict[str, Any]] = None,
         user_style_centroid: Optional[Union[List[float], np.ndarray]] = None,
+        item_recency_penalties: Optional[Dict[str, float]] = None,
         top_k: int = 3,
         require_outerwear: bool = False,
         shuffle: bool = False,
@@ -131,8 +83,9 @@ class OutfitRecommendationEngine:
         - Standard: 1 top + 1 bottom + 1 shoes (+ optional 1 outerwear)
         - One-Piece: 1 one_piece + 1 shoes (+ optional 1 outerwear)
 
-        Composite Scoring (EPIC-3 Sub-Task 1.4):
-        S_total = w_compat * S_edges + w_context * S_relevance + w_style * S_style
+        Composite Scoring (EPIC-3 Sub-Task 1.4 & 2.1):
+        S_composite = w_compat * S_edges + w_context * S_relevance + w_style * S_style
+        S_final = S_composite * P_outfit_recency
         - Warm State (Personalized): w_compat = 0.40, w_context = 0.40, w_style = 0.20 (sum = 1.0)
         - Cold Start (No profile):  w_compat = 0.50, w_context = 0.50, w_style = 0.00 (sum = 1.0)
         """
@@ -248,21 +201,30 @@ class OutfitRecommendationEngine:
         outerwears = set(nodes_by_cat.get("outerwear", []))
         one_pieces = set(nodes_by_cat.get("one_piece", []))
 
-        # Helper to compute composite score across nodes
-        def compute_candidate_score(s_edges: float, s_rel: float, node_ids: Tuple[str, ...]) -> Tuple[float, float]:
+        # Helper to compute composite score and recency penalty across nodes
+        def compute_candidate_score(s_edges: float, s_rel: float, node_ids: Tuple[str, ...]) -> Tuple[float, float, float]:
             if has_style and v_style_unit is not None:
                 s_style = sum(node_style_score.get(n, 0.0) for n in node_ids) / float(len(node_ids))
             else:
                 s_style = 0.0
+            
             s_comp = (w_compat * s_edges) + (w_context * s_rel) + (w_style * s_style)
-            return min(1.0, max(0.0, float(s_comp))), float(s_style)
+            
+            # Recency wear penalty multiplier (EPIC-3 Sub-Task 2.1)
+            if item_recency_penalties:
+                p_recency = sum(item_recency_penalties.get(str(n), 1.0) for n in node_ids) / float(len(node_ids))
+            else:
+                p_recency = 1.0
 
-        # Min-heap to retain top candidates: (score, s_edges, s_rel, s_style, tmpl_type, nodes)
+            s_final = s_comp * p_recency
+            return min(1.0, max(0.0, float(s_final))), float(s_style), float(p_recency)
+
+        # Min-heap to retain top candidates: (score, s_edges, s_rel, s_style, p_recency, tmpl_type, nodes)
         max_heap_size = max(15, top_k * 4)
-        candidate_heap: List[Tuple[float, float, float, float, str, Tuple[str, ...]]] = []
+        candidate_heap: List[Tuple[float, float, float, float, float, str, Tuple[str, ...]]] = []
 
-        def add_item(score: float, s_edges: float, s_rel: float, s_style: float, tmpl_type: str, nodes: Tuple[str, ...]):
-            item = (score, s_edges, s_rel, s_style, tmpl_type, nodes)
+        def add_item(score: float, s_edges: float, s_rel: float, s_style: float, p_recency: float, tmpl_type: str, nodes: Tuple[str, ...]):
+            item = (score, s_edges, s_rel, s_style, p_recency, tmpl_type, nodes)
             if len(candidate_heap) < max_heap_size:
                 heapq.heappush(candidate_heap, item)
             elif score > candidate_heap[0][0]:
@@ -305,10 +267,10 @@ class OutfitRecommendationEngine:
                     rel_s = node_relevance.get(s, 0.5)
                     s_rel_3 = (rel_t + rel_b + rel_s) / 3.0
                     
-                    score_3, s_style_3 = compute_candidate_score(s_edges_3, s_rel_3, base_nodes)
+                    score_3, s_style_3, p_rec_3 = compute_candidate_score(s_edges_3, s_rel_3, base_nodes)
 
                     if not require_outerwear:
-                        add_item(score_3, s_edges_3, s_rel_3, s_style_3, "standard", base_nodes)
+                        add_item(score_3, s_edges_3, s_rel_3, s_style_3, p_rec_3, "standard", base_nodes)
 
                     if has_outerwear:
                         s_neighbors = adj[s]
@@ -319,6 +281,7 @@ class OutfitRecommendationEngine:
                             best_4_edges = 0.0
                             best_4_rel = 0.0
                             best_4_style = 0.0
+                            best_4_rec = 1.0
 
                             for o in cand_o:
                                 w_to = edge_weights_map[(t, o)]
@@ -330,17 +293,18 @@ class OutfitRecommendationEngine:
                                 s_rel_4 = (rel_t + rel_b + rel_s + rel_o) / 4.0
                                 
                                 cand_4_nodes = (t, b, s, o)
-                                score_4, s_style_4 = compute_candidate_score(s_edges_4, s_rel_4, cand_4_nodes)
+                                score_4, s_style_4, p_rec_4 = compute_candidate_score(s_edges_4, s_rel_4, cand_4_nodes)
 
                                 if score_4 > best_4_score:
                                     best_4_score = score_4
                                     best_4_edges = s_edges_4
                                     best_4_rel = s_rel_4
                                     best_4_style = s_style_4
+                                    best_4_rec = p_rec_4
                                     best_o = o
 
                             if best_o is not None:
-                                add_item(best_4_score, best_4_edges, best_4_rel, best_4_style, "standard", (t, b, s, best_o))
+                                add_item(best_4_score, best_4_edges, best_4_rel, best_4_style, best_4_rec, "standard", (t, b, s, best_o))
 
         # -------------------------------------------------------------
         # 2. One-Piece Template Candidates (One_Piece + Shoes (+ Outerwear))
@@ -362,10 +326,10 @@ class OutfitRecommendationEngine:
                 rel_s = node_relevance.get(s, 0.5)
                 s_rel_2 = (rel_op + rel_s) / 2.0
                 
-                score_2, s_style_2 = compute_candidate_score(s_edges_2, s_rel_2, base_nodes)
+                score_2, s_style_2, p_rec_2 = compute_candidate_score(s_edges_2, s_rel_2, base_nodes)
 
                 if not require_outerwear:
-                    add_item(score_2, s_edges_2, s_rel_2, s_style_2, "one_piece", base_nodes)
+                    add_item(score_2, s_edges_2, s_rel_2, s_style_2, p_rec_2, "one_piece", base_nodes)
 
                 if has_outerwear:
                     s_neighbors = adj[s]
@@ -376,6 +340,7 @@ class OutfitRecommendationEngine:
                         best_3_edges = 0.0
                         best_3_rel = 0.0
                         best_3_style = 0.0
+                        best_3_rec = 1.0
 
                         for o in cand_o:
                             w_opo = edge_weights_map[(op, o)]
@@ -386,17 +351,18 @@ class OutfitRecommendationEngine:
                             s_rel_3 = (rel_op + rel_s + rel_o) / 3.0
                             
                             cand_3_nodes = (op, s, o)
-                            score_3, s_style_3 = compute_candidate_score(s_edges_3, s_rel_3, cand_3_nodes)
+                            score_3, s_style_3, p_rec_3 = compute_candidate_score(s_edges_3, s_rel_3, cand_3_nodes)
 
                             if score_3 > best_3_score:
                                 best_3_score = score_3
                                 best_3_edges = s_edges_3
                                 best_3_rel = s_rel_3
                                 best_3_style = s_style_3
+                                best_3_rec = p_rec_3
                                 best_o = o
 
                         if best_o is not None:
-                            add_item(best_3_score, best_3_edges, best_3_rel, best_3_style, "one_piece", (op, s, best_o))
+                            add_item(best_3_score, best_3_edges, best_3_rel, best_3_style, best_3_rec, "one_piece", (op, s, best_o))
 
         # -------------------------------------------------------------
         # 3. Fallback: Partial 2-Piece Combinations if no full clique candidate found
@@ -409,14 +375,14 @@ class OutfitRecommendationEngine:
                     w = edge_weights_map[(t, b)]
                     rel = (rel_t + node_relevance.get(b, 0.5)) / 2.0
                     nodes_2 = (t, b)
-                    score, s_style = compute_candidate_score(w, rel, nodes_2)
-                    add_item(score, w, rel, s_style, "standard", nodes_2)
+                    score, s_style, p_rec = compute_candidate_score(w, rel, nodes_2)
+                    add_item(score, w, rel, s_style, p_rec, "standard", nodes_2)
                 for s in (t_neighbors & shoes):
                     w = edge_weights_map[(t, s)]
                     rel = (rel_t + node_relevance.get(s, 0.5)) / 2.0
                     nodes_2 = (t, s)
-                    score, s_style = compute_candidate_score(w, rel, nodes_2)
-                    add_item(score, w, rel, s_style, "standard", nodes_2)
+                    score, s_style, p_rec = compute_candidate_score(w, rel, nodes_2)
+                    add_item(score, w, rel, s_style, p_rec, "standard", nodes_2)
             for b in bottoms:
                 b_neighbors = adj[b]
                 rel_b = node_relevance.get(b, 0.5)
@@ -424,8 +390,8 @@ class OutfitRecommendationEngine:
                     w = edge_weights_map[(b, s)]
                     rel = (rel_b + node_relevance.get(s, 0.5)) / 2.0
                     nodes_2 = (b, s)
-                    score, s_style = compute_candidate_score(w, rel, nodes_2)
-                    add_item(score, w, rel, s_style, "standard", nodes_2)
+                    score, s_style, p_rec = compute_candidate_score(w, rel, nodes_2)
+                    add_item(score, w, rel, s_style, p_rec, "standard", nodes_2)
 
         if not candidate_heap:
             return []
@@ -437,7 +403,7 @@ class OutfitRecommendationEngine:
         unique_outfits: List[Dict[str, Any]] = []
         seen_sets: Set[Tuple[str, ...]] = set()
 
-        for total_score, edge_score, relevance_score, style_score, template_type, nodes in candidates_sorted:
+        for total_score, edge_score, relevance_score, style_score, recency_penalty, template_type, nodes in candidates_sorted:
             sorted_nodes = tuple(sorted(nodes))
             if sorted_nodes not in seen_sets:
                 seen_sets.add(sorted_nodes)
@@ -446,6 +412,8 @@ class OutfitRecommendationEngine:
                 items_data = []
                 for n in nodes:
                     item_dict = dict(graph.nodes[n])
+                    if "id" not in item_dict:
+                        item_dict["id"] = str(n)
                     item_dict.pop("_unit_vec", None)
                     item_dict.pop("_np_embedding", None)
                     item_dict.pop("_has_pattern", None)
@@ -457,6 +425,7 @@ class OutfitRecommendationEngine:
                     "edge_score": round(edge_score, 4),
                     "relevance_score": round(relevance_score, 4),
                     "style_score": round(style_score, 4),
+                    "recency_penalty": round(recency_penalty, 4),
                     "template_type": template_type,
                 }
                 unique_outfits.append(outfit)
@@ -464,4 +433,3 @@ class OutfitRecommendationEngine:
                     break
 
         return unique_outfits
-

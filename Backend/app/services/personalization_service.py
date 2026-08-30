@@ -5,14 +5,14 @@ Implements category cluster centroid tracking, positive feedback learning, and n
 
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Union, Tuple
+from typing import List, Optional, Union, Tuple, Dict
 from uuid import UUID
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import UserStyleProfile, InteractionHistory, ClothingItem
+from app.models import UserStyleProfile, InteractionHistory, ClothingItem, WearLog
 
 logger = logging.getLogger(__name__)
 
@@ -380,4 +380,130 @@ class PersonalizationService:
 
         s_style = float(np.mean(sim_scores))
         return s_style, 0.20
+
+    async def calculate_recency_penalty(
+        self,
+        db: AsyncSession,
+        user_id: Union[str, UUID],
+        item_ids: List[Union[str, UUID]],
+        lambda_decay: float = 3.0,
+    ) -> Dict[str, float]:
+        """
+        Calculates exponential decay wear recency penalties for clothing items.
+
+        Formula:
+            delta_t = (now - worn_at) / 86400.0  (in days)
+            P_recency = clip(1.0 - exp(-delta_t / lambda_decay), 0.05, 1.0)
+            Unworn items: P_recency = 1.0
+
+        Args:
+            db: Active AsyncSession
+            user_id: Target user UUID
+            item_ids: List of clothing item UUIDs to evaluate
+            lambda_decay: Decay half-life parameter in days (default 3.0)
+
+        Returns:
+            Dict[str, float]: Mapping of item_id -> recency penalty multiplier [0.05, 1.0]
+        """
+        if not item_ids:
+            return {}
+
+        user_uuid = self._ensure_uuid(user_id)
+        item_uuids = [self._ensure_uuid(i) for i in item_ids if i]
+
+        if not item_uuids:
+            return {}
+
+        # 1. Fetch most recent worn_at timestamp per item
+        stmt = (
+            select(WearLog.clothing_item_id, func.max(WearLog.worn_at).label("last_worn"))
+            .where(
+                WearLog.user_id == user_uuid,
+                WearLog.clothing_item_id.in_(item_uuids),
+            )
+            .group_by(WearLog.clothing_item_id)
+        )
+        res = await db.execute(stmt)
+        last_worn_map: Dict[str, datetime] = {str(row[0]): row[1] for row in res.all()}
+
+        now = datetime.now(timezone.utc)
+        penalties: Dict[str, float] = {}
+
+        for item_uuid in item_uuids:
+            uid_str = str(item_uuid)
+            if uid_str not in last_worn_map or last_worn_map[uid_str] is None:
+                # Unworn item: no penalty
+                penalties[uid_str] = 1.0
+            else:
+                worn_at = last_worn_map[uid_str]
+                if worn_at.tzinfo is None:
+                    worn_at = worn_at.replace(tzinfo=timezone.utc)
+
+                delta_seconds = (now - worn_at).total_seconds()
+                # Clock skew protection (worn_at in future -> delta_days = 0)
+                delta_days = max(0.0, delta_seconds / 86400.0)
+
+                # Exponential decay penalty
+                p = 1.0 - np.exp(-delta_days / lambda_decay)
+                penalties[uid_str] = float(np.clip(p, 0.05, 1.0))
+
+        return penalties
+
+    async def record_wear_event(
+        self,
+        db: AsyncSession,
+        user_id: Union[str, UUID],
+        clothing_item_ids: List[Union[str, UUID]],
+        outfit_id: Optional[Union[str, UUID]] = None,
+        style_category: Optional[str] = None,
+        worn_at: Optional[datetime] = None,
+        alpha: float = 0.85,
+    ) -> List[WearLog]:
+        """
+        Records item/outfit wear history into wear_logs and triggers positive EMA style learning.
+        """
+        user_uuid = self._ensure_uuid(user_id)
+        outfit_uuid = self._ensure_uuid(outfit_id) if outfit_id else None
+        item_uuids = [self._ensure_uuid(i) for i in clothing_item_ids if i]
+        timestamp = worn_at or datetime.now(timezone.utc)
+
+        created_logs: List[WearLog] = []
+        for item_uuid in item_uuids:
+            log = WearLog(
+                user_id=user_uuid,
+                clothing_item_id=item_uuid,
+                outfit_id=outfit_uuid,
+                worn_at=timestamp,
+            )
+            db.add(log)
+            created_logs.append(log)
+
+        # Trigger positive reinforcement for worn items
+        try:
+            # Query item embeddings for the worn items
+            stmt = select(ClothingItem).where(ClothingItem.id.in_(item_uuids))
+            res = await db.execute(stmt)
+            clothing_items = list(res.scalars().all())
+            item_embeddings = [it.embedding for it in clothing_items if it.embedding is not None]
+
+            await self.process_outfit_interaction(
+                db=db,
+                user_id=user_uuid,
+                interaction_type="wear",
+                style_category=style_category,
+                outfit_id=outfit_uuid,
+                clothing_item_id=item_uuids[0] if len(item_uuids) == 1 else None,
+                outfit_item_embeddings=item_embeddings if len(item_embeddings) > 1 else None,
+                item_embedding=item_embeddings[0] if len(item_embeddings) == 1 else None,
+                alpha=alpha,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to record wear interaction feedback: {str(e)}")
+
+        await db.commit()
+        for log in created_logs:
+            await db.refresh(log)
+
+        return created_logs
+
 

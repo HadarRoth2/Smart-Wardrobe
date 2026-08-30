@@ -46,6 +46,7 @@ class OutfitResponse(BaseModel):
     edge_score: float
     relevance_score: float
     style_score: Optional[float] = Field(default=0.0, description="Personalized style centroid alignment score (S_style)")
+    recency_penalty: Optional[float] = Field(default=1.0, description="Exponential decay wear recency multiplier")
     rationale: Optional[str] = Field(default=None, description="Personalized Hebrew stylist fashion explanation")
 
 
@@ -70,6 +71,7 @@ class ShuffleSlotResponse(BaseModel):
     edge_score: float
     relevance_score: float
     style_score: Optional[float] = Field(default=0.0, description="Personalized style centroid alignment score (S_style)")
+    recency_penalty: Optional[float] = Field(default=1.0, description="Exponential decay wear recency multiplier")
     rationale: str = Field(..., description="Updated personalized Hebrew stylist fashion explanation for the new combination")
 
 

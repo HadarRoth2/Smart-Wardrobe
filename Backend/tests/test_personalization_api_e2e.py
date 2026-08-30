@@ -17,7 +17,7 @@ from sqlalchemy import text, select
 
 from app.main import app
 from app.database import AsyncSessionLocal
-from app.models import User, UserStyleProfile, InteractionHistory
+from app.models import User, UserStyleProfile, InteractionHistory, ClothingItem
 from app.core.auth import SUPABASE_JWT_SECRET
 
 
@@ -166,9 +166,60 @@ async def run_e2e_api_tests():
         print("[OK] Rejected invalid payload with 422 Unprocessable Entity as expected!")
 
         # -------------------------------------------------------------
+        # Test 8: POST /api/personalization/wear-logs
+        # -------------------------------------------------------------
+        print("\n8. Testing POST /api/personalization/wear-logs (Logging clothing wear event)...")
+        # Fetch an existing clothing item for the user to satisfy foreign key
+        async with AsyncSessionLocal() as session:
+            item_res = await session.execute(
+                select(ClothingItem).where(ClothingItem.user_id == uuid.UUID(user_id)).limit(1)
+            )
+            item = item_res.scalars().first()
+            if not item:
+                item = ClothingItem(
+                    user_id=uuid.UUID(user_id),
+                    name="E2E Test Wear Item",
+                    category="tops",
+                    color_hex="#123456",
+                    image_url="https://example.com/item.jpg",
+                    embedding=([1.0] + [0.0] * 511),
+                )
+                session.add(item)
+                await session.commit()
+                await session.refresh(item)
+            test_item_id = str(item.id)
+
+        wear_payload = {
+            "clothing_item_id": test_item_id,
+            "style_category": test_category,
+        }
+        resp = await client.post("/api/personalization/wear-logs", json=wear_payload, headers=headers)
+        assert resp.status_code == 201, f"Expected 201, got {resp.status_code}: {resp.text}"
+        wear_data = resp.json()
+        assert wear_data["logged_items_count"] == 1
+        assert len(wear_data["logs"]) == 1
+        assert wear_data["logs"][0]["clothing_item_id"] == test_item_id
+        print(f"[OK] Wear log created successfully via REST endpoint! ID: {wear_data['logs'][0]['id']}")
+
+        # -------------------------------------------------------------
+        # Test 9: GET /api/personalization/wear-logs
+        # -------------------------------------------------------------
+        print("\n9. Testing GET /api/personalization/wear-logs (List recent wear history)...")
+        resp = await client.get("/api/personalization/wear-logs", headers=headers)
+        assert resp.status_code == 200
+        wear_history = resp.json()
+        assert isinstance(wear_history, list)
+        assert any(log["clothing_item_id"] == test_item_id for log in wear_history)
+        print(f"[OK] Listed {len(wear_history)} wear history logs via REST endpoint!")
+
+        # -------------------------------------------------------------
         # Cleanup
         # -------------------------------------------------------------
         async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM wear_logs WHERE user_id = :uid"),
+                {"uid": uuid.UUID(user_id)},
+            )
             await session.execute(
                 text("DELETE FROM interaction_history WHERE user_id = :uid AND style_category = :cat"),
                 {"uid": uuid.UUID(user_id), "cat": test_category},
