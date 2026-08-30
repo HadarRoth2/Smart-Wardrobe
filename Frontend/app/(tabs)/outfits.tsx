@@ -31,7 +31,7 @@ import {
   toggleFavoriteOutfit,
   getFavoriteOutfits,
 } from '@/services/recommendationApi';
-import { logOutfitWear, logSingleItemWear } from '@/services/personalizationApi';
+import { logOutfitWear, logSingleItemWear, sendInteraction } from '@/services/personalizationApi';
 import { OutfitCollageCanvas, getCategoryHebrew } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
 import { OutfitActionToolbar } from '@/components/outfits/OutfitActionToolbar';
@@ -92,6 +92,7 @@ export default function OutfitsScreen() {
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
   const [wearingTodayIndex, setWearingTodayIndex] = useState<number | null>(null);
+  const [outfitReactions, setOutfitReactions] = useState<Record<number, 'like' | 'dislike'>>({});
   const [isLoggingWear, setIsLoggingWear] = useState(false);
   const [loggedGarmentIds, setLoggedGarmentIds] = useState<Set<string>>(new Set());
   const [loggingGarmentId, setLoggingGarmentId] = useState<string | null>(null);
@@ -468,12 +469,70 @@ export default function OutfitsScreen() {
     }
   };
 
+  const handleLikeOutfit = async () => {
+    if (!currentOutfit) return;
+    const currentReaction = outfitReactions[activeOutfitIndex];
+    const newReaction = currentReaction === 'like' ? null : 'like';
+
+    setOutfitReactions((prev) => {
+      const next = { ...prev };
+      if (newReaction) next[activeOutfitIndex] = newReaction;
+      else delete next[activeOutfitIndex];
+      return next;
+    });
+
+    if (newReaction === 'like') {
+      showToast('שמחנו שאהבת! פרופיל הטעם שלך עודכן ✨');
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+      try {
+        const styleCat = result?.styling_context?.occasion || 'casual';
+        await sendInteraction({
+          interaction_type: 'like',
+          style_category: styleCat,
+        });
+      } catch (err) {
+        console.warn('Failed to send like interaction:', err);
+      }
+    }
+  };
+
+  const handleDislikeOutfit = async () => {
+    if (!currentOutfit) return;
+    const currentReaction = outfitReactions[activeOutfitIndex];
+    const newReaction = currentReaction === 'dislike' ? null : 'dislike';
+
+    setOutfitReactions((prev) => {
+      const next = { ...prev };
+      if (newReaction) next[activeOutfitIndex] = newReaction;
+      else delete next[activeOutfitIndex];
+      return next;
+    });
+
+    if (newReaction === 'dislike') {
+      showToast('רשמנו לפנינו. נמנע משילובים כאלה בעתיד 🔄');
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      }
+      try {
+        const styleCat = result?.styling_context?.occasion || 'casual';
+        await sendInteraction({
+          interaction_type: 'dislike',
+          style_category: styleCat,
+        });
+      } catch (err) {
+        console.warn('Failed to send dislike interaction:', err);
+      }
+    }
+  };
+
   const handleLogSingleGarmentWear = async (garment: OutfitItem) => {
     if (loggingGarmentId === garment.id || loggedGarmentIds.has(garment.id)) return;
     setLoggingGarmentId(garment.id);
     try {
       await logSingleItemWear(garment.id);
-      setLoggedGarmentIds(prev => new Set(prev).add(garment.id));
+      setLoggedGarmentIds((prev) => new Set(prev).add(garment.id));
       showToast('הפריט נרשם כנלבש היום! ✓');
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -518,6 +577,25 @@ export default function OutfitsScreen() {
 
       setOutfits(updatedOutfits);
       showToast('הפריט הוחלף בהצלחה! 🔄');
+
+      // Background telemetry: log swap_out and swap_in to update style centroids
+      try {
+        const styleCat = result?.styling_context?.occasion || 'casual';
+        sendInteraction({
+          clothing_item_id: currentItemId,
+          interaction_type: 'swap_out',
+          style_category: styleCat,
+        }).catch(() => {});
+        if (response.replacement_item?.id) {
+          sendInteraction({
+            clothing_item_id: response.replacement_item.id,
+            interaction_type: 'swap_in',
+            style_category: styleCat,
+          }).catch(() => {});
+        }
+      } catch {
+        // ignore background interaction error
+      }
     } catch (err: any) {
       console.warn('handleShuffleItemSlot failed:', err);
       showToast(err.message || 'לא נמצא פריט חלופי מתאים בארון ❌');
@@ -842,9 +920,12 @@ export default function OutfitsScreen() {
                     isFavorite={isCurrentOutfitFavorited()}
                     isWearingToday={wearingTodayIndex === activeOutfitIndex}
                     isLoggingWear={isLoggingWear}
+                    userReaction={outfitReactions[activeOutfitIndex] || null}
                     onShuffleAll={handleShuffleAll}
                     onToggleFavorite={handleToggleFavorite}
                     onLogWearingToday={handleLogWearingToday}
+                    onLike={handleLikeOutfit}
+                    onDislike={handleDislikeOutfit}
                   />
 
                   {/* 4. Clean Stylist Rationale Card */}

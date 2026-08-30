@@ -114,3 +114,43 @@ export async function getUserStyleProfiles(): Promise<UserStyleProfile[]> {
 
   return response.json();
 }
+
+export interface InteractionRequest {
+  interaction_type: 'like' | 'dislike' | 'save' | 'wear' | 'swap_in' | 'swap_out';
+  clothing_item_id?: string;
+  outfit_id?: string;
+  style_category?: string;
+  item_embedding?: number[];
+}
+
+export interface InteractionResponse {
+  id: string;
+  user_id: string;
+  interaction_type: string;
+  clothing_item_id: string | null;
+  outfit_id: string | null;
+  style_category: string | null;
+  created_at: string;
+}
+
+/**
+ * Sends a personalization interaction (like, dislike, swap_in, swap_out, wear, save).
+ * Updates user style profile centroid and interaction history on the backend.
+ */
+export async function sendInteraction(data: InteractionRequest): Promise<InteractionResponse> {
+  const response = await apiClient('/api/personalization/interactions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Failed to send interaction (${response.status}): ${errorText}`);
+  }
+
+  return response.json();
+}
+
