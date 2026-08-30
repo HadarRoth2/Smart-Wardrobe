@@ -220,7 +220,7 @@ async def generate_recommendations(
                 user_style_centroid = profiles[0].centroid_embedding
 
         # Fetch recency penalties for all items in wardrobe
-        item_ids = [it.id for it in clothing_items]
+        item_ids = [it.id for it in items_db]
         item_recency_penalties = await personalization_svc.calculate_recency_penalty(
             db=db, user_id=owner_id, item_ids=item_ids, lambda_decay=3.0
         )
