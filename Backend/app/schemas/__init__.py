@@ -12,6 +12,15 @@ from app.schemas.clothing import ClothingAnalyzeResponse, ClothingItemVectorRead
 from app.schemas.weather import WeatherData
 from app.schemas.context import StylingContext, ParseContextRequest, ParseContextResponse
 from app.schemas.recommendation import ScoredClothingItem
+from app.schemas.personalization import (
+    InteractionType,
+    UserStyleProfileBase,
+    UserStyleProfileResponse,
+    InteractionCreateRequest,
+    InteractionResponse,
+    WearLogCreateRequest,
+    WearLogResponse,
+)
 
 __all__ = [
     "UserBase",
@@ -29,4 +38,11 @@ __all__ = [
     "StylingContext",
     "ParseContextRequest",
     "ParseContextResponse",
+    "InteractionType",
+    "UserStyleProfileBase",
+    "UserStyleProfileResponse",
+    "InteractionCreateRequest",
+    "InteractionResponse",
+    "WearLogCreateRequest",
+    "WearLogResponse",
 ]

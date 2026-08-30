@@ -54,6 +54,30 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    favorite_outfits = relationship(
+        "FavoriteOutfit",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    style_profiles = relationship(
+        "UserStyleProfile",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    interactions = relationship(
+        "InteractionHistory",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    wear_logs = relationship(
+        "WearLog",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     def __repr__(self) -> str:
         return f"<User(id={self.id}, email='{self.email}')>"
@@ -188,7 +212,10 @@ class FavoriteOutfit(Base):
         nullable=False,
     )
 
-    user = relationship("User")
+    user = relationship(
+        "User",
+        back_populates="favorite_outfits",
+    )
 
     def __repr__(self) -> str:
         return f"<FavoriteOutfit(id={self.id}, user_id={self.user_id}, items={self.item_ids})>"
