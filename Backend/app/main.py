@@ -6,8 +6,9 @@ from sqlalchemy import text
 from app.database import get_db, engine, Base
 from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
+from app.routers.recommendations import router as recommendations_router
 # Import models to ensure they are registered in Base.metadata for table creation
-from app.models import User, ClothingItem
+from app.models import User, ClothingItem, FavoriteOutfit
 from app.core.auth import get_current_user
 
 @asynccontextmanager
@@ -16,6 +17,21 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         await conn.run_sync(Base.metadata.create_all)
+        
+    # Preload CLIP model during startup to optimize first-request latency
+    try:
+        import logging
+        from app.services.ai_service import get_clip_model
+        import asyncio
+        startup_logger = logging.getLogger("app.main")
+        startup_logger.info("[STARTUP] Preloading CLIP model 'clip-ViT-B-32'...")
+        await asyncio.to_thread(get_clip_model)
+        startup_logger.info("[STARTUP] CLIP model preloaded successfully.")
+    except Exception as e:
+        import logging
+        startup_logger = logging.getLogger("app.main")
+        startup_logger.error(f"[STARTUP] Failed to preload CLIP model: {e}")
+        
     yield
 
 app = FastAPI(title="Smart Wardrobe API", lifespan=lifespan)
@@ -29,9 +45,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register API routers
 app.include_router(clothes_crud.router, prefix="/api")
 app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
+app.include_router(recommendations_router, prefix="/api")
 
 @app.get("/")
 async def root():

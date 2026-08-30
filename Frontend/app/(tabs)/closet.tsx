@@ -90,15 +90,18 @@ export default function ClosetScreen() {
 
 
   /**
-   * Toggle between 'In Closet' and 'Laundry' status
+   * Toggle between 'In Closet' and 'Laundry' status (Instant 0ms Optimistic UI)
    */
   const handleToggleClosetStatus = async (item: ClothingItem) => {
+    // Avoid double-tap while request is inflight
+    if (updatingIds.has(item.id)) return;
+
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
     const newStatus = !item.is_in_closet;
     const itemId = item.id;
 
-    // Optimistic UI update
+    // 1. Instant 0ms optimistic update
     setItems((prevItems) =>
       prevItems.map((it) => (it.id === itemId ? { ...it, is_in_closet: newStatus } : it))
     );
@@ -107,7 +110,7 @@ export default function ClosetScreen() {
     try {
       const updated = await updateClothingItem(itemId, { is_in_closet: newStatus });
       setItems((prevItems) =>
-        prevItems.map((it) => (it.id === itemId ? updated : it))
+        prevItems.map((it) => (it.id === itemId ? { ...it, ...updated } : it))
       );
     } catch (err) {
       // Rollback on error
@@ -237,36 +240,27 @@ export default function ClosetScreen() {
             style={[
               styles.statusToggle,
               item.is_in_closet ? styles.statusInCloset : styles.statusLaundry,
+              isUpdating && { opacity: 0.8 },
             ]}
             onPress={() => handleToggleClosetStatus(item)}
-            activeOpacity={0.8}
-            disabled={isUpdating}
+            activeOpacity={0.7}
           >
-            {isUpdating ? (
-              <ActivityIndicator
-                size="small"
-                color={item.is_in_closet ? colors.success : colors.warning}
-              />
-            ) : (
-              <>
-                <Ionicons
-                  name={item.is_in_closet ? 'checkmark-circle' : 'refresh-circle'}
-                  size={15}
-                  color={item.is_in_closet ? colors.success : colors.warning}
-                  style={styles.statusIcon}
-                />
-                <Text
-                  style={[
-                    styles.statusToggleText,
-                    item.is_in_closet
-                      ? styles.statusTextInCloset
-                      : styles.statusTextLaundry,
-                  ]}
-                >
-                  {item.is_in_closet ? 'In Closet' : 'In Laundry'}
-                </Text>
-              </>
-            )}
+            <Ionicons
+              name={item.is_in_closet ? 'checkmark-circle' : 'refresh-circle'}
+              size={15}
+              color={item.is_in_closet ? colors.success : colors.warning}
+              style={styles.statusIcon}
+            />
+            <Text
+              style={[
+                styles.statusToggleText,
+                item.is_in_closet
+                  ? styles.statusTextInCloset
+                  : styles.statusTextLaundry,
+              ]}
+            >
+              {item.is_in_closet ? 'בארון' : 'בכביסה'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
