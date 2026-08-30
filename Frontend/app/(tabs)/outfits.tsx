@@ -31,7 +31,7 @@ import {
   toggleFavoriteOutfit,
   getFavoriteOutfits,
 } from '@/services/recommendationApi';
-import { logOutfitWear, logSingleItemWear, sendInteraction } from '@/services/personalizationApi';
+import { usePersonalization } from '@/hooks/usePersonalization';
 import { OutfitCollageCanvas, getCategoryHebrew } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
 import { OutfitActionToolbar } from '@/components/outfits/OutfitActionToolbar';
@@ -91,11 +91,6 @@ export default function OutfitsScreen() {
   const [outfits, setOutfits] = useState<OutfitRecommendation[]>([]);
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
-  const [wearingTodayIndex, setWearingTodayIndex] = useState<number | null>(null);
-  const [outfitReactions, setOutfitReactions] = useState<Record<number, 'like' | 'dislike'>>({});
-  const [isLoggingWear, setIsLoggingWear] = useState(false);
-  const [loggedGarmentIds, setLoggedGarmentIds] = useState<Set<string>>(new Set());
-  const [loggingGarmentId, setLoggingGarmentId] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [requireOuterwear, setRequireOuterwear] = useState(false);
   const [shufflingCategory, setShufflingCategory] = useState<string | null>(null);
@@ -103,6 +98,25 @@ export default function OutfitsScreen() {
   const [dbFavorites, setDbFavorites] = useState<any[]>([]);
   const [selectedSavedOutfit, setSelectedSavedOutfit] = useState<OutfitRecommendation | null>(null);
   const [selectedGarment, setSelectedGarment] = useState<OutfitItem | null>(null);
+
+  const showToast = (text: string) => {
+    setToastText(text);
+    setTimeout(() => setToastText(null), 3000);
+  };
+
+  const {
+    reactions,
+    wornOutfitKeys,
+    wornItemIds,
+    isLoggingWear,
+    loggingItemId,
+    getOutfitKey,
+    toggleLikeOutfit,
+    toggleDislikeOutfit,
+    logWornOutfit,
+    logWornItem,
+    recordSwap,
+  } = usePersonalization({ onShowToast: showToast });
 
   const deduplicateOutfits = (rawOutfits: OutfitRecommendation[]): OutfitRecommendation[] => {
     const seen = new Set<string>();
@@ -358,13 +372,6 @@ export default function OutfitsScreen() {
     setSelectedChipIndex(null);
   };
 
-  const showToast = (msg: string) => {
-    setToastText(msg);
-    setTimeout(() => {
-      setToastText(null);
-    }, 2500);
-  };
-
   const loadRecommendations = useCallback(
     async (promptQuery?: string, forceOuterwear?: boolean, isShuffle?: boolean) => {
       try {
@@ -448,103 +455,6 @@ export default function OutfitsScreen() {
     }
   };
 
-  const handleLogWearingToday = async () => {
-    if (!currentOutfit || isLoggingWear) return;
-    const itemIds = currentOutfit.items.map(item => item.id);
-    if (itemIds.length === 0) return;
-
-    setIsLoggingWear(true);
-    try {
-      await logOutfitWear(itemIds);
-      setWearingTodayIndex(activeOutfitIndex);
-      showToast('הלוק נרשם כנלבש היום! 🎉');
-      if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      }
-    } catch (err: any) {
-      console.warn('handleLogWearingToday failed:', err);
-      showToast('שגיאה ברישום הלבישה ❌');
-    } finally {
-      setIsLoggingWear(false);
-    }
-  };
-
-  const handleLikeOutfit = async () => {
-    if (!currentOutfit) return;
-    const currentReaction = outfitReactions[activeOutfitIndex];
-    const newReaction = currentReaction === 'like' ? null : 'like';
-
-    setOutfitReactions((prev) => {
-      const next = { ...prev };
-      if (newReaction) next[activeOutfitIndex] = newReaction;
-      else delete next[activeOutfitIndex];
-      return next;
-    });
-
-    if (newReaction === 'like') {
-      showToast('שמחנו שאהבת! פרופיל הטעם שלך עודכן ✨');
-      if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      }
-      try {
-        const styleCat = result?.styling_context?.occasion || 'casual';
-        await sendInteraction({
-          interaction_type: 'like',
-          style_category: styleCat,
-        });
-      } catch (err) {
-        console.warn('Failed to send like interaction:', err);
-      }
-    }
-  };
-
-  const handleDislikeOutfit = async () => {
-    if (!currentOutfit) return;
-    const currentReaction = outfitReactions[activeOutfitIndex];
-    const newReaction = currentReaction === 'dislike' ? null : 'dislike';
-
-    setOutfitReactions((prev) => {
-      const next = { ...prev };
-      if (newReaction) next[activeOutfitIndex] = newReaction;
-      else delete next[activeOutfitIndex];
-      return next;
-    });
-
-    if (newReaction === 'dislike') {
-      showToast('רשמנו לפנינו. נמנע משילובים כאלה בעתיד 🔄');
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      }
-      try {
-        const styleCat = result?.styling_context?.occasion || 'casual';
-        await sendInteraction({
-          interaction_type: 'dislike',
-          style_category: styleCat,
-        });
-      } catch (err) {
-        console.warn('Failed to send dislike interaction:', err);
-      }
-    }
-  };
-
-  const handleLogSingleGarmentWear = async (garment: OutfitItem) => {
-    if (loggingGarmentId === garment.id || loggedGarmentIds.has(garment.id)) return;
-    setLoggingGarmentId(garment.id);
-    try {
-      await logSingleItemWear(garment.id);
-      setLoggedGarmentIds((prev) => new Set(prev).add(garment.id));
-      showToast('הפריט נרשם כנלבש היום! ✓');
-      if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      }
-    } catch (err: any) {
-      console.warn('handleLogSingleGarmentWear failed:', err);
-      showToast('שגיאה ברישום לבישת הפריט ❌');
-    } finally {
-      setLoggingGarmentId(null);
-    }
-  };
-
   const handleShuffleItemSlot = async (category: string, currentItemId: string) => {
     if (!currentOutfit) return;
     try {
@@ -578,23 +488,13 @@ export default function OutfitsScreen() {
       setOutfits(updatedOutfits);
       showToast('הפריט הוחלף בהצלחה! 🔄');
 
-      // Background telemetry: log swap_out and swap_in to update style centroids
-      try {
-        const styleCat = result?.styling_context?.occasion || 'casual';
-        sendInteraction({
-          clothing_item_id: currentItemId,
-          interaction_type: 'swap_out',
-          style_category: styleCat,
-        }).catch(() => {});
-        if (response.replacement_item?.id) {
-          sendInteraction({
-            clothing_item_id: response.replacement_item.id,
-            interaction_type: 'swap_in',
-            style_category: styleCat,
-          }).catch(() => {});
-        }
-      } catch {
-        // ignore background interaction error
+      // Record swap in background
+      if (response.replacement_item?.id) {
+        recordSwap(
+          currentItemId,
+          response.replacement_item.id,
+          result?.styling_context?.occasion || 'casual'
+        );
       }
     } catch (err: any) {
       console.warn('handleShuffleItemSlot failed:', err);
@@ -918,14 +818,14 @@ export default function OutfitsScreen() {
                   {/* 3. Action Toolbar (Directly under the outfit collage) */}
                   <OutfitActionToolbar
                     isFavorite={isCurrentOutfitFavorited()}
-                    isWearingToday={wearingTodayIndex === activeOutfitIndex}
+                    isWearingToday={currentOutfit ? wornOutfitKeys.has(getOutfitKey(currentOutfit)) : false}
                     isLoggingWear={isLoggingWear}
-                    userReaction={outfitReactions[activeOutfitIndex] || null}
+                    userReaction={currentOutfit ? reactions[getOutfitKey(currentOutfit)] || null : null}
                     onShuffleAll={handleShuffleAll}
                     onToggleFavorite={handleToggleFavorite}
-                    onLogWearingToday={handleLogWearingToday}
-                    onLike={handleLikeOutfit}
-                    onDislike={handleDislikeOutfit}
+                    onLogWearingToday={() => currentOutfit && logWornOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
+                    onLike={() => currentOutfit && toggleLikeOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
+                    onDislike={() => currentOutfit && toggleDislikeOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
                   />
 
                   {/* 4. Clean Stylist Rationale Card */}
@@ -1085,24 +985,24 @@ export default function OutfitsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.garmentLogWearButton,
-                      loggedGarmentIds.has(selectedGarment.id) && styles.garmentLogWearButtonActive,
+                      wornItemIds.has(selectedGarment.id) && styles.garmentLogWearButtonActive,
                     ]}
                     activeOpacity={0.8}
-                    disabled={loggedGarmentIds.has(selectedGarment.id) || loggingGarmentId === selectedGarment.id}
-                    onPress={() => handleLogSingleGarmentWear(selectedGarment)}
+                    disabled={wornItemIds.has(selectedGarment.id) || loggingItemId === selectedGarment.id}
+                    onPress={() => logWornItem(selectedGarment, result?.styling_context?.occasion || 'casual')}
                   >
-                    {loggingGarmentId === selectedGarment.id ? (
+                    {loggingItemId === selectedGarment.id ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
                         <Ionicons
-                          name={loggedGarmentIds.has(selectedGarment.id) ? 'checkmark-circle' : 'shirt-outline'}
+                          name={wornItemIds.has(selectedGarment.id) ? 'checkmark-circle' : 'shirt-outline'}
                           size={16}
                           color="#FFFFFF"
                           style={{ marginLeft: 6 }}
                         />
                         <Text style={styles.garmentLogWearButtonText}>
-                          {loggedGarmentIds.has(selectedGarment.id) ? 'נלבש היום ✓' : 'סמן כנלבש היום'}
+                          {wornItemIds.has(selectedGarment.id) ? 'נלבש היום ✓' : 'סמן כנלבש היום'}
                         </Text>
                       </>
                     )}
