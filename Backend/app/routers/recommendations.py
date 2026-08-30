@@ -231,7 +231,7 @@ async def generate_recommendations(
     builder = WardrobeGraphBuilder()
     graph = builder.build_user_wardrobe_graph(item_dicts)
 
-    # 7. Run Max-Weight Clique Outfit Recommendation Engine with Personalization & Recency
+    # 7. Run Max-Weight Clique Outfit Recommendation Engine with Personalization, Recency & Stochastic Sampling
     engine = OutfitRecommendationEngine()
     outfits_raw = engine.find_best_outfits(
         graph=graph,
@@ -240,6 +240,9 @@ async def generate_recommendations(
         user_style_centroid=user_style_centroid,
         item_recency_penalties=item_recency_penalties,
         top_k=req.top_k,
+        temperature=req.temperature if req.temperature is not None else 0.5,
+        k_candidates=req.k_candidates or 8,
+        deterministic=req.deterministic or False,
         require_outerwear=req.require_outerwear,
         shuffle=req.shuffle,
     )
@@ -274,6 +277,8 @@ async def generate_recommendations(
                 relevance_score=float(outfit.get("relevance_score", 0.0)),
                 style_score=float(outfit.get("style_score", 0.0)),
                 recency_penalty=float(outfit.get("recency_penalty", 1.0)),
+                selection_probability=outfit.get("selection_probability"),
+                temperature=outfit.get("temperature"),
                 rationale=rationale,
             )
         )

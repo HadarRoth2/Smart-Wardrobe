@@ -28,6 +28,11 @@ class RecommendationRequest(BaseModel):
     top_k: int = Field(default=3, ge=1, le=10, description="Number of top outfit recommendations to return")
     styling_context: Optional[dict] = Field(default=None, description="Optional parsed styling context dictionary from parse-context endpoint")
     shuffle: bool = Field(default=False, description="If True, adds random perturbation to the rankings for shuffling")
+    temperature: Optional[float] = Field(default=0.5, ge=0.0, le=5.0, description="Softmax sampling temperature (0=deterministic, higher=more diverse)")
+    k_candidates: Optional[int] = Field(default=8, ge=1, le=50, description="Top-K candidate pool size for sampling")
+    deterministic: Optional[bool] = Field(default=False, description="If True, bypasses sampling and returns strictly top scored outfits")
+
+
 class OutfitItemResponse(BaseModel):
     """Schema representing an individual item within a recommended outfit."""
     id: str
@@ -47,6 +52,8 @@ class OutfitResponse(BaseModel):
     relevance_score: float
     style_score: Optional[float] = Field(default=0.0, description="Personalized style centroid alignment score (S_style)")
     recency_penalty: Optional[float] = Field(default=1.0, description="Exponential decay wear recency multiplier")
+    selection_probability: Optional[float] = Field(default=None, description="Softmax sampling probability of this outfit")
+    temperature: Optional[float] = Field(default=None, description="Sampling temperature used")
     rationale: Optional[str] = Field(default=None, description="Personalized Hebrew stylist fashion explanation")
 
 

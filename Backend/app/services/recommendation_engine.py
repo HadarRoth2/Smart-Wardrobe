@@ -6,6 +6,7 @@ Incorporates:
 - Contextual & semantic prompt relevance
 - Adaptive taste centroid alignment (EPIC-3 Personalization)
 - Exponential decay wear recency penalties (EPIC-3 Recency)
+- Controlled Top-K Softmax sampling with temperature parameter (EPIC-3 Stochastic Sampling)
 """
 
 import heapq
@@ -57,12 +58,97 @@ def compute_metadata_relevance(node_data: Dict[str, Any], styling_context: Dict[
     return float(min(1.0, max(-1.0, relevance_boost)))
 
 
+def sample_top_k_outfits(
+    candidate_outfits: List[Dict[str, Any]],
+    k: int = 8,
+    temperature: float = 0.5,
+    num_recommendations: int = 3,
+    deterministic: bool = False,
+    random_seed: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Controlled Top-K Softmax sampling with temperature parameter (tau) over candidate outfits.
+    
+    Formula:
+        S_scaled = (S - max(S)) / tau
+        P(outfit_m) = exp(S_scaled_m) / sum(exp(S_scaled_j))
+        
+    Args:
+        candidate_outfits: List of candidate outfit dicts containing 'total_score'.
+        k: Size of the candidate pool from which to sample.
+        temperature: Softmax temperature tau (>0). Lower concentrates mass on rank 1, higher flattens.
+        num_recommendations: Number of distinct outfits to select.
+        deterministic: If True, bypasses sampling and selects top outfits by score.
+        random_seed: Optional numpy random seed for reproducibility in tests.
+        
+    Returns:
+        List[Dict[str, Any]]: Sampled list of distinct outfits with selection probabilities.
+    """
+    if not candidate_outfits:
+        return []
+
+    # Sort all candidates descending by total_score
+    sorted_candidates = sorted(candidate_outfits, key=lambda x: x.get("total_score", 0.0), reverse=True)
+
+    # Prune to Top-K pool (ensure pool is at least num_recommendations if available)
+    pool_size = max(k, num_recommendations)
+    pool = sorted_candidates[:pool_size]
+
+    n_select = min(num_recommendations, len(pool))
+    if n_select == 0:
+        return []
+
+    # If deterministic mode is requested or temperature is effectively zero
+    if deterministic or temperature <= 1e-4:
+        selected = [dict(it) for it in pool[:n_select]]
+        for item in selected:
+            item["selection_probability"] = 1.0
+            item["temperature"] = float(temperature)
+        return selected
+
+    # Extract score vector S
+    scores = np.array([float(o.get("total_score", 0.0)) for o in pool], dtype=np.float64)
+
+    # Numerically stable Softmax calculation
+    tau = max(1e-4, float(temperature))
+    scaled_scores = (scores - np.max(scores)) / tau
+    exp_scores = np.exp(scaled_scores)
+    sum_exp = np.sum(exp_scores)
+
+    if sum_exp <= 0 or np.isnan(sum_exp) or np.isinf(sum_exp):
+        probabilities = np.ones(len(pool)) / len(pool)
+    else:
+        probabilities = exp_scores / sum_exp
+
+    # Re-normalize to guarantee exact sum to 1.0 for np.random.choice
+    probabilities = probabilities / np.sum(probabilities)
+
+    # Set random seed if provided (useful for deterministic tests)
+    rng = np.random.default_rng(random_seed) if random_seed is not None else np.random.default_rng()
+
+    # Sample without replacement
+    chosen_indices = rng.choice(len(pool), size=n_select, replace=False, p=probabilities)
+
+    # Sort sampled results descending by total_score for presentation clarity
+    chosen_indices = sorted(chosen_indices, key=lambda idx: pool[idx].get("total_score", 0.0), reverse=True)
+
+    results = []
+    for idx in chosen_indices:
+        outfit = dict(pool[idx])
+        outfit["selection_probability"] = round(float(probabilities[idx]), 4)
+        outfit["temperature"] = round(float(temperature), 4)
+        results.append(outfit)
+
+    return results
+
+
 class OutfitRecommendationEngine:
     """
     Candidate Generation & Ranking Engine for smart wardrobe outfits.
     Evaluates subgraphs/cliques in the user wardrobe graph and scores combinations using:
     S_composite = w_compat * S_edges + w_context * S_relevance + w_style * S_style
     S_final = S_composite * P_outfit_recency
+    Followed by controlled Top-K Softmax sampling.
     """
 
     def find_best_outfits(
@@ -73,6 +159,10 @@ class OutfitRecommendationEngine:
         user_style_centroid: Optional[Union[List[float], np.ndarray]] = None,
         item_recency_penalties: Optional[Dict[str, float]] = None,
         top_k: int = 3,
+        temperature: float = 0.5,
+        k_candidates: int = 8,
+        deterministic: bool = False,
+        random_seed: Optional[int] = None,
         require_outerwear: bool = False,
         shuffle: bool = False,
     ) -> List[Dict[str, Any]]:
@@ -88,6 +178,9 @@ class OutfitRecommendationEngine:
         S_final = S_composite * P_outfit_recency
         - Warm State (Personalized): w_compat = 0.40, w_context = 0.40, w_style = 0.20 (sum = 1.0)
         - Cold Start (No profile):  w_compat = 0.50, w_context = 0.50, w_style = 0.00 (sum = 1.0)
+
+        Sampling (EPIC-3 Sub-Task 2.2):
+        Top-K Softmax sampling with temperature parameter over generated candidates.
         """
         if graph.number_of_nodes() == 0:
             return []
@@ -219,13 +312,13 @@ class OutfitRecommendationEngine:
             s_final = s_comp * p_recency
             return min(1.0, max(0.0, float(s_final))), float(s_style), float(p_recency)
 
-        # Min-heap to retain top candidates: (score, s_edges, s_rel, s_style, p_recency, tmpl_type, nodes)
-        max_heap_size = max(15, top_k * 4)
+        # Min-heap to retain candidate pool for sampling
+        candidate_pool_size = max(k_candidates * 2, top_k * 4, 20)
         candidate_heap: List[Tuple[float, float, float, float, float, str, Tuple[str, ...]]] = []
 
         def add_item(score: float, s_edges: float, s_rel: float, s_style: float, p_recency: float, tmpl_type: str, nodes: Tuple[str, ...]):
             item = (score, s_edges, s_rel, s_style, p_recency, tmpl_type, nodes)
-            if len(candidate_heap) < max_heap_size:
+            if len(candidate_heap) < candidate_pool_size:
                 heapq.heappush(candidate_heap, item)
             elif score > candidate_heap[0][0]:
                 heapq.heapreplace(candidate_heap, item)
@@ -399,8 +492,8 @@ class OutfitRecommendationEngine:
         # Sort extracted candidates descending by score
         candidates_sorted = sorted(candidate_heap, key=lambda x: x[0], reverse=True)
 
-        # Deduplicate outfits by node ID set and construct clean output dicts for top_k
-        unique_outfits: List[Dict[str, Any]] = []
+        # Deduplicate outfits by node ID set and construct clean candidate dicts
+        candidate_pool: List[Dict[str, Any]] = []
         seen_sets: Set[Tuple[str, ...]] = set()
 
         for total_score, edge_score, relevance_score, style_score, recency_penalty, template_type, nodes in candidates_sorted:
@@ -408,7 +501,7 @@ class OutfitRecommendationEngine:
             if sorted_nodes not in seen_sets:
                 seen_sets.add(sorted_nodes)
 
-                # Clean item dicts only for returned top outfits
+                # Clean item dicts
                 items_data = []
                 for n in nodes:
                     item_dict = dict(graph.nodes[n])
@@ -428,8 +521,16 @@ class OutfitRecommendationEngine:
                     "recency_penalty": round(recency_penalty, 4),
                     "template_type": template_type,
                 }
-                unique_outfits.append(outfit)
-                if len(unique_outfits) == top_k:
-                    break
+                candidate_pool.append(outfit)
 
-        return unique_outfits
+        # Apply controlled Top-K Softmax sampling
+        sampled_outfits = sample_top_k_outfits(
+            candidate_outfits=candidate_pool,
+            k=k_candidates,
+            temperature=temperature,
+            num_recommendations=top_k,
+            deterministic=deterministic,
+            random_seed=random_seed,
+        )
+
+        return sampled_outfits
