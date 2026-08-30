@@ -8,50 +8,38 @@ interface OutfitCollageCanvasProps {
   items: OutfitItem[];
   templateType: string;
   onShuffleItem?: (category: string, currentItemId: string) => void;
+  onPressItem?: (item: OutfitItem) => void;
   shufflingCategory?: string | null;
 }
 
+export const getCategoryHebrew = (cat: string): string => {
+  const c = (cat || '').toLowerCase().trim();
+  if (c.includes('top') || c.includes('shirt')) return 'חולצה / טופ';
+  if (c.includes('bottom') || c.includes('pant') || c.includes('skirt') || c.includes('trouser')) return 'מכנס / חצאית';
+  if (c.includes('shoe') || c.includes('footwear')) return 'נעליים';
+  if (c.includes('outerwear') || c.includes('jacket') || c.includes('coat')) return 'עליונית / ז\'קט';
+  if (c.includes('dress') || c.includes('jumpsuit') || c.includes('one_piece') || c.includes('onepiece')) return 'שמלה / אוברול';
+  if (c.includes('access')) return 'אקססוריז';
+  return 'פריט לבוש';
+};
+
 export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
   items,
-  templateType,
   onShuffleItem,
+  onPressItem,
   shufflingCategory,
 }) => {
-  // Helper to categorize item by category type
-  const getItemByCategory = (catKey: string): OutfitItem | undefined => {
-    return items.find((item) => {
-      const cat = (item.category || '').toLowerCase();
-      if (catKey === 'tops') return cat === 'tops' || cat === 'top' || cat === 'shirt';
-      if (catKey === 'bottoms') return cat === 'bottoms' || cat === 'bottom' || cat === 'pants' || cat === 'skirt';
-      if (catKey === 'shoes') return cat === 'shoes' || cat === 'shoe' || cat === 'footwear';
-      if (catKey === 'outerwear') return cat === 'outerwear' || cat === 'jacket' || cat === 'coat';
-      if (catKey === 'one_piece') return cat === 'one_piece' || cat === 'dress' || cat === 'jumpsuit';
-      return false;
-    });
-  };
-
-  const topItem = getItemByCategory('tops');
-  const bottomItem = getItemByCategory('bottoms');
-  const shoesItem = getItemByCategory('shoes');
-  const outerwearItem = getItemByCategory('outerwear');
-  const onePieceItem = getItemByCategory('one_piece');
-
-  const isOnePiece = templateType === 'one_piece' || Boolean(onePieceItem);
-
-  const renderSlotCard = (item: OutfitItem | undefined, categoryName: string, labelHebrew: string, isFullWidth = false) => {
-    if (!item) {
-      return (
-        <View style={[styles.emptySlotContainer, isFullWidth && styles.fullWidthSlot]}>
-          <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
-          <Text style={styles.emptySlotLabel}>{labelHebrew}</Text>
-        </View>
-      );
-    }
+  const renderSlotCard = (item: OutfitItem, customStyle?: any) => {
+    const categoryLabel = getCategoryHebrew(item.category);
 
     return (
-      <View style={[styles.slotCard, isFullWidth && styles.fullWidthSlot]}>
-        {/* Item Image */}
-        <View style={styles.imageWrapper}>
+      <View key={item.id} style={[styles.slotCard, customStyle]}>
+        {/* Item Image Box with direct Touch Handler */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => onPressItem?.(item)}
+          style={styles.imageWrapper}
+        >
           {item.image_url ? (
             <Image
               source={{ uri: item.image_url }}
@@ -60,7 +48,7 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
             />
           ) : (
             <View style={[styles.colorPlaceholder, { backgroundColor: item.color_hex || colors.border }]}>
-              <Ionicons name="shirt" size={32} color="#FFFFFF" />
+              <Ionicons name="shirt" size={28} color="#FFFFFF" />
             </View>
           )}
 
@@ -69,148 +57,156 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
             <View style={[styles.colorDot, { backgroundColor: item.color_hex }]} />
           ) : null}
 
-          {/* Slot Shuffle Button */}
-          {onShuffleItem ? (
-            <TouchableOpacity
-              style={styles.shuffleButton}
-              activeOpacity={0.7}
-              onPress={() => onShuffleItem(categoryName, item.id)}
-              disabled={shufflingCategory === categoryName}
-            >
-              <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
-            </TouchableOpacity>
-          ) : null}
-
           {/* Slot Shuffling Loading Indicator Overlay */}
-          {shufflingCategory === categoryName ? (
+          {shufflingCategory === item.category ? (
             <View style={styles.loadingOverlay}>
               <ActivityIndicator size="small" color={colors.primary} />
             </View>
           ) : null}
-        </View>
+        </TouchableOpacity>
 
-        {/* Item Info Label */}
-        <View style={styles.itemInfo}>
-          <Text style={styles.categoryLabel}>{labelHebrew}</Text>
-          <Text style={styles.itemName} numberOfLines={1}>
-            {item.name}
-          </Text>
+        {/* Slot Shuffle Button (Higher zIndex for independent tap) */}
+        {onShuffleItem ? (
+          <TouchableOpacity
+            style={styles.shuffleButton}
+            activeOpacity={0.7}
+            onPress={() => onShuffleItem(item.category, item.id)}
+            disabled={shufflingCategory === item.category}
+          >
+            <Ionicons name="swap-horizontal" size={13} color={colors.primary} />
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Category Label Only (clickable to view details) */}
+        <TouchableOpacity
+          style={styles.categoryBadge}
+          activeOpacity={0.8}
+          onPress={() => onPressItem?.(item)}
+        >
+          <Text style={styles.categoryLabel}>{categoryLabel}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  // Render layouts symmetrically according to count of items
+  const renderSymmetricLayout = () => {
+    if (items.length === 2) {
+      // 2 Items: Perfectly balanced 2-column side-by-side row
+      return (
+        <View style={styles.twoItemsRow}>
+          {renderSlotCard(items[0], styles.halfCard)}
+          {renderSlotCard(items[1], styles.halfCard)}
         </View>
+      );
+    }
+
+    if (items.length === 3) {
+      // 3 Items: Symmetric balanced magazine layout (Top: 2 items, Bottom: 1 centered item of exact same card size)
+      return (
+        <View style={styles.threeItemsContainer}>
+          <View style={styles.twoItemsRow}>
+            {renderSlotCard(items[0], styles.halfCard)}
+            {renderSlotCard(items[1], styles.halfCard)}
+          </View>
+          <View style={styles.bottomCenteredRow}>
+            {renderSlotCard(items[2], styles.halfCard)}
+          </View>
+        </View>
+      );
+    }
+
+    // 4 Items: Balanced 2x2 Grid
+    return (
+      <View style={styles.grid2x2}>
+        <View style={styles.twoItemsRow}>
+          {renderSlotCard(items[0], styles.halfCard)}
+          {renderSlotCard(items[1], styles.halfCard)}
+        </View>
+        {items.length > 2 && (
+          <View style={styles.twoItemsRow}>
+            {renderSlotCard(items[2], styles.halfCard)}
+            {items[3] ? renderSlotCard(items[3], styles.halfCard) : <View style={styles.halfCard} />}
+          </View>
+        )}
       </View>
     );
   };
 
   return (
     <View style={styles.canvasContainer}>
-      {/* Optional Outerwear Top Banner if present */}
-      {outerwearItem ? (
-        <View style={styles.bannerRow}>
-          {renderSlotCard(outerwearItem, 'outerwear', 'מעיל / עליונית', true)}
-        </View>
-      ) : null}
-
-      {/* Main Magazine Layout Grid */}
-      {isOnePiece ? (
-        <View style={styles.onePieceLayout}>
-          {renderSlotCard(onePieceItem || items[0], 'one_piece', 'שמלה / אוברול', true)}
-          {renderSlotCard(shoesItem || items[1], 'shoes', 'נעליים', true)}
-        </View>
-      ) : (
-        <View style={styles.standardLayout}>
-          {/* Top & Bottom Row */}
-          <View style={styles.sideBySideRow}>
-            {renderSlotCard(topItem || items[0], 'tops', 'חולצה / טופ')}
-            {renderSlotCard(bottomItem || items[1], 'bottoms', 'מכנס / חצאית')}
-          </View>
-          {/* Shoes Row */}
-          <View style={styles.bannerRow}>
-            {renderSlotCard(shoesItem || items[2], 'shoes', 'נעליים', true)}
-          </View>
-        </View>
-      )}
+      {renderSymmetricLayout()}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   canvasContainer: {
-    backgroundColor: colors.card,
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 16,
+    padding: 12,
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#F3F4F6',
+    width: '92%',
+    alignSelf: 'center',
   },
-  bannerRow: {
-    marginBottom: 12,
-  },
-  standardLayout: {
+  twoItemsRow: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    gap: 10,
     width: '100%',
   },
-  sideBySideRow: {
+  bottomCenteredRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 12,
+    justifyContent: 'center',
+    width: '100%',
+    marginTop: 10,
   },
-  onePieceLayout: {
-    gap: 12,
+  threeItemsContainer: {
+    width: '100%',
+  },
+  grid2x2: {
+    width: '100%',
+    gap: 10,
   },
   slotCard: {
-    flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F9FAFB',
     borderRadius: 14,
-    padding: 10,
+    padding: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(229, 231, 235, 0.8)',
-    position: 'relative',
+    borderColor: '#E5E7EB',
   },
-  fullWidthSlot: {
-    width: '100%',
-  },
-  emptySlotContainer: {
+  halfCard: {
     flex: 1,
-    height: 120,
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  emptySlotLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    maxWidth: '49%',
   },
   imageWrapper: {
     width: '100%',
-    height: 110,
+    height: 120,
     borderRadius: 10,
-    overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   itemImage: {
-    width: '90%',
-    height: '90%',
+    width: '88%',
+    height: '88%',
   },
   colorPlaceholder: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 10,
   },
   colorDot: {
     position: 'absolute',
@@ -229,35 +225,33 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
     elevation: 2,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
-  itemInfo: {
-    marginTop: 8,
-    alignItems: 'center',
-    width: '100%',
+  categoryBadge: {
+    marginTop: 6,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(124, 62, 237, 0.06)',
   },
   categoryLabel: {
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.secondary,
-    marginBottom: 2,
-  },
-  itemName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary,
+    fontWeight: '700',
+    color: colors.primary,
     textAlign: 'center',
   },
   loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,

@@ -25,11 +25,12 @@ import { getCurrentCoordinates, getCityFromCoordinates } from '@/services/locati
 import {
   generateRecommendations,
   OutfitRecommendation,
+  OutfitItem,
   shuffleOutfitSlot,
   toggleFavoriteOutfit,
   getFavoriteOutfits,
 } from '@/services/recommendationApi';
-import { OutfitCollageCanvas } from '@/components/outfits/OutfitCollageCanvas';
+import { OutfitCollageCanvas, getCategoryHebrew } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
 import { OutfitActionToolbar } from '@/components/outfits/OutfitActionToolbar';
 
@@ -43,7 +44,7 @@ interface WeatherData {
 }
 
 interface StylingContext {
-  occasion: string;
+  occasion?: string;
   style_vibe: string[];
   formality_level: number;
   layer_constraints: string;
@@ -95,6 +96,20 @@ export default function OutfitsScreen() {
   const [activeTab, setActiveTab] = useState<'recommended' | 'saved'>('recommended');
   const [dbFavorites, setDbFavorites] = useState<any[]>([]);
   const [selectedSavedOutfit, setSelectedSavedOutfit] = useState<OutfitRecommendation | null>(null);
+  const [selectedGarment, setSelectedGarment] = useState<OutfitItem | null>(null);
+
+  const deduplicateOutfits = (rawOutfits: OutfitRecommendation[]): OutfitRecommendation[] => {
+    const seen = new Set<string>();
+    const unique: OutfitRecommendation[] = [];
+    for (const o of rawOutfits) {
+      const key = o.items.map(it => it.id).sort().join('-');
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(o);
+      }
+    }
+    return unique;
+  };
 
   const getMappedScorePercentage = (score: number) => {
     if (score >= 0.70) {
@@ -287,7 +302,8 @@ export default function OutfitsScreen() {
       });
 
       if (recData.outfits && recData.outfits.length > 0) {
-        setOutfits(recData.outfits);
+        const uniqueList = deduplicateOutfits(recData.outfits);
+        setOutfits(uniqueList);
         setActiveOutfitIndex(0);
       } else {
         setOutfits([]);
@@ -356,7 +372,8 @@ export default function OutfitsScreen() {
         });
 
         if (data.outfits && data.outfits.length > 0) {
-          setOutfits(data.outfits);
+          const uniqueList = deduplicateOutfits(data.outfits);
+          setOutfits(uniqueList);
           setActiveOutfitIndex(0);
         } else {
           setOutfits([]);
@@ -479,35 +496,6 @@ export default function OutfitsScreen() {
     loadRecommendations(prompt.trim() || undefined, requireOuterwear, true);
   };
 
-  const translateLayer = (layer: string) => {
-    switch (layer) {
-      case 'single_layer':
-        return 'שכבה בודדת (חם בחוץ)';
-      case 'light_layer':
-        return 'שכבות קלות (נעים / קריר)';
-      case 'heavy_layer':
-        return 'שכבות כבדות (קר / גשום)';
-      default:
-        return layer;
-    }
-  };
-
-  const renderFormalityStars = (level: number) => {
-    const stars = [];
-    for (let i = 1; i <= 5; i++) {
-      stars.push(
-        <Ionicons
-          key={i}
-          name={i <= level ? 'star' : 'star-outline'}
-          size={16}
-          color="#D97706"
-          style={{ marginHorizontal: 2 }}
-        />
-      );
-    }
-    return <View style={styles.starsRow}>{stars}</View>;
-  };
-
   const currentOutfit = outfits[activeOutfitIndex];
 
   return (
@@ -614,174 +602,151 @@ export default function OutfitsScreen() {
             )}
           </ScrollView>
         ) : !result ? (
-          // INPUT STYLING FORM SCREEN (Epic 1)
+          // INPUT STYLING FORM SCREEN (Clean Minimalist Redesign)
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardAvoid}
           >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
               <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-                <View style={styles.card}>
-                  <View style={styles.header}>
-                    <Text style={styles.title}>סטייליסט אישי חכם 🪄</Text>
-                    <Text style={styles.subtitle}>
-                      הקלידי מה בא לך ללבוש או לאיזה אירוע את הולכת, ואנו נתאים לך את הלוק המושלם לפי סגנון ומזג האוויר בחוץ.
-                    </Text>
-                  </View>
-
-                  {/* Weather Status Widget */}
-                  <WeatherWidget
-                    status={locationStatus}
-                    cityName={cityName}
-                    temp={temp}
-                    weatherCode={weatherCode}
-                  />
-
-                  {/* Quick-Suggestion Chips */}
-                  <Text style={styles.sectionLabel}>הצעות מהירות:</Text>
-                  <View style={styles.chipsContainer}>
-                    {SUGGESTIONS.map((item, idx) => (
-                      <TouchableOpacity
-                        key={idx}
-                        activeOpacity={0.7}
-                        onPress={() => handleChipPress(idx, item.text)}
-                        style={[
-                          styles.chip,
-                          selectedChipIndex === idx && styles.chipActive,
-                        ]}
-                      >
-                        <Text style={styles.chipText}>
-                          {item.icon} {item.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  {/* Multiline Text Prompt Input */}
-                  <View style={styles.inputContainer}>
-                    <TextInput
-                      multiline
-                      numberOfLines={4}
-                      value={prompt}
-                      onChangeText={handleInputChange}
-                      placeholder="מה בא לך ללבוש היום? למשל: הולכת לפגישה חשובה וקצת קריר בחוץ..."
-                      placeholderTextColor={colors.textSecondary}
-                      style={styles.textInput}
-                    />
-                    {prompt.length > 0 && (
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={handleClear}
-                        style={styles.clearButton}
-                      >
-                        <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-
-                  {/* Primary Submit Action Control */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={handleSubmit}
-                    disabled={prompt.trim().length < 2 || loading}
-                    style={[
-                      styles.submitButton,
-                      (prompt.trim().length < 2 || loading) && styles.submitButtonDisabled,
-                    ]}
-                  >
-                    {loading ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Ionicons name="sparkles" size={18} color="#FFFFFF" style={styles.submitIcon} />
-                        <Text style={styles.submitButtonText}>התאם לי לוק</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                
+                {/* 1. Compact Minimalist Weather Pill */}
+                <View style={styles.compactWeatherPill}>
+                  <Ionicons name="location-sharp" size={14} color={colors.primary} />
+                  <Text style={styles.compactWeatherText}>
+                    {cityName ? `${cityName} • ` : ''}
+                    {temp !== null ? `${Math.round(temp)}°C` : 'מתחבר למזג אוויר...'}
+                  </Text>
+                  <Text style={styles.compactWeatherEmoji}>
+                    {weatherCode !== null && weatherCode > 50 ? '🌧️' : '☀️'}
+                  </Text>
                 </View>
+
+                {/* 2. Clean Hero Header */}
+                <View style={styles.cleanHeader}>
+                  <Text style={styles.cleanMainTitle}>מה נלבש היום? ✨</Text>
+                  <Text style={styles.cleanSubtitle}>
+                    ספרי לנו לאיזה אירוע את מתארגנת, וה-AI ירכיב עבורך לוק מושלם
+                  </Text>
+                </View>
+
+                {/* 3. Quick Suggestion Pills */}
+                <Text style={styles.cleanSectionLabel}>השראה מהירה:</Text>
+                <View style={styles.cleanChipsContainer}>
+                  {SUGGESTIONS.map((item, idx) => (
+                    <TouchableOpacity
+                      key={idx}
+                      activeOpacity={0.75}
+                      onPress={() => handleChipPress(idx, item.text)}
+                      style={[
+                        styles.cleanChip,
+                        selectedChipIndex === idx && styles.cleanChipActive,
+                      ]}
+                    >
+                      <Text style={styles.cleanChipIcon}>{item.icon}</Text>
+                      <Text style={[
+                        styles.cleanChipText,
+                        selectedChipIndex === idx && styles.cleanChipTextActive,
+                      ]}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* 4. Text Input Box */}
+                <View style={styles.cleanInputContainer}>
+                  <TextInput
+                    multiline
+                    numberOfLines={3}
+                    value={prompt}
+                    onChangeText={handleInputChange}
+                    placeholder="לדוגמה: יום עבודה עם פגישה חשובה בצהריים, וקצת קריר בערב..."
+                    placeholderTextColor={colors.textSecondary}
+                    style={styles.cleanTextInput}
+                  />
+                  {prompt.length > 0 && (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={handleClear}
+                      style={styles.cleanClearButton}
+                    >
+                      <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {/* 5. Outerwear Toggle Pill */}
+                <TouchableOpacity
+                  style={[styles.cleanOuterwearToggle, requireOuterwear && styles.cleanOuterwearToggleActive]}
+                  onPress={handleToggleOuterwear}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons
+                    name={requireOuterwear ? 'checkbox' : 'square-outline'}
+                    size={18}
+                    color={requireOuterwear ? colors.primary : colors.textSecondary}
+                  />
+                  <Text style={[styles.cleanOuterwearText, requireOuterwear && styles.cleanOuterwearTextActive]}>
+                    חייב לכלול עליונית / ז'קט 🧥
+                  </Text>
+                </TouchableOpacity>
+
+                {/* 6. Primary Action Submit Button */}
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={handleSubmit}
+                  disabled={prompt.trim().length < 2 || loading}
+                  style={[
+                    styles.cleanSubmitButton,
+                    (prompt.trim().length < 2 || loading) && styles.cleanSubmitButtonDisabled,
+                  ]}
+                >
+                  {loading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="sparkles" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
+                      <Text style={styles.cleanSubmitButtonText}>התאם לי לוק</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
               </ScrollView>
             </TouchableWithoutFeedback>
           </KeyboardAvoidingView>
         ) : (
-          // RESULTS SCREEN (Epic 2 results UI + Epic 1 weather overlays)
+          // RESULTS SCREEN - Ultra-Clean, Garment-Focused
           <View style={{ flex: 1 }}>
-            {/* Header Bar */}
-            <View style={styles.headerRow}>
-              <View style={styles.titleContainer}>
-                <Text style={styles.screenTitle}>המלצות סטיילינג AI</Text>
-                <Text style={styles.screenSubtitle}>שילובי לוקים חכמים מהארון שלך</Text>
+            
+            {/* Top Navigation Bar: Back / Edit Prompt */}
+            <View style={styles.resultsNavBar}>
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={handleReset}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="arrow-forward" size={18} color={colors.textPrimary} />
+                <Text style={styles.backButtonText}>שינוי בקשה</Text>
+              </TouchableOpacity>
+
+              <View style={styles.resultsBadgeContainer}>
+                <Text style={styles.resultsTitleText}>הלוק המומלץ שלך ✨</Text>
               </View>
-              <View style={styles.aiHeaderBadge}>
-                <Ionicons name="sparkles" size={20} color={colors.secondary} />
-              </View>
-            </View>
 
-            {/* Prompt Search Input Bar */}
-            <View style={styles.searchBarContainer}>
-              <Ionicons name="search" size={18} color={colors.textSecondary} style={styles.searchIcon} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="איזה לוק תרצי היום? (למשל: יציאה בערב, פגישה)"
-                placeholderTextColor={colors.textSecondary}
-                value={prompt}
-                onChangeText={setPrompt}
-                onSubmitEditing={() => triggerPipelineForPrompt(prompt)}
-                returnKeyType="search"
-              />
-              {prompt ? (
-                <TouchableOpacity
-                  onPress={() => {
-                    setPrompt('');
-                    handleReset();
-                  }}
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
-            {/* Filter Pills Row */}
-            <View style={styles.filterPillsRow}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillsScroll}>
-                {/* Outerwear Filter Toggle Pill */}
-                <TouchableOpacity
-                  style={[styles.pillButton, requireOuterwear && styles.activePillButton]}
-                  onPress={handleToggleOuterwear}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons
-                    name={requireOuterwear ? 'checkbox' : 'square-outline'}
-                    size={16}
-                    color={requireOuterwear ? '#FFFFFF' : colors.textSecondary}
-                  />
-                  <Text style={[styles.pillText, requireOuterwear && styles.activePillText]}>
-                    כלול מעיל / עליונית
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Preset Prompt Shortcuts */}
-                {['יומיומי', 'אירוע חגיגי', 'פגישת עסקים', 'קליל לקיץ'].map((shortcut) => {
-                  const isActive = prompt === shortcut;
-                  return (
-                    <TouchableOpacity
-                      key={shortcut}
-                      style={[styles.pillButton, isActive && styles.activePillButton]}
-                      onPress={() => triggerPipelineForPrompt(shortcut)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.pillText, isActive && styles.activePillText]}>
-                        {shortcut}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <TouchableOpacity
+                style={styles.refreshIconButton}
+                onPress={handleShuffleAll}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="refresh" size={18} color={colors.primary} />
+              </TouchableOpacity>
             </View>
 
             {/* Main Content Scroll View */}
             <ScrollView
               style={styles.mainScrollView}
-              contentContainerStyle={styles.scrollContent}
+              contentContainerStyle={styles.cleanResultsScrollContent}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.secondary]} />}
             >
               {loading ? (
@@ -810,127 +775,12 @@ export default function OutfitsScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (
-                /* Outfit Recommendation Cards & Carousel */
-                <View style={styles.resultsInner}>
+                /* Outfit Recommendation Showcase */
+                <View style={styles.cleanResultsContainer}>
                   
-                  {/* Local Weather Details Overlay (Epic 1) */}
-                  {(result.weather || result.styling_context.weather_source_applied === 'user_explicit_override') && (
-                    <View style={styles.weatherCard}>
-                      {result.styling_context.weather_source_applied === 'user_explicit_override' ? (
-                        // Case A: User Explicit Override (Irrelevant local GPS details are hidden)
-                        <View style={styles.weatherCardOverride}>
-                          <View style={styles.weatherOverrideHeader}>
-                            <Ionicons 
-                              name={
-                                result.styling_context.inferred_temperature_feeling === 'freezing' || 
-                                result.styling_context.inferred_temperature_feeling === 'cold'
-                                  ? 'snow-outline'
-                                  : result.styling_context.inferred_temperature_feeling === 'hot' || 
-                                    result.styling_context.inferred_temperature_feeling === 'warm'
-                                    ? 'sunny-outline'
-                                    : 'partly-sunny-outline'
-                              } 
-                              size={24} 
-                              color="#D97706" 
-                              style={{ marginLeft: 8 }}
-                            />
-                            <Text style={styles.weatherCardTitle}>התאמה אישית למזג אוויר מבוקש</Text>
-                          </View>
-                          <Text style={styles.weatherCardText}>
-                            {result.weather_display_note_he}
-                          </Text>
-                          <Text style={styles.weatherCardSubText}>
-                            הלוק הותאם לפי תנאי מזג האוויר שציינת בבקשה ולא לפי מיקומך הנוכחי.
-                          </Text>
-                        </View>
-                      ) : (
-                        // Case B: GPS Weather (Live or Forecast)
-                        <View>
-                          <Text style={styles.weatherCardTitle}>
-                            {result.styling_context.weather_source_applied === 'gps_forecast_weather' 
-                              ? '☀️ נתוני תחזית מזג האוויר:' 
-                              : '☀️ נתוני מזג האוויר במיקומך:'}
-                          </Text>
-                          <View style={styles.weatherDetails}>
-                            {result.weather && (
-                              <Text style={styles.weatherTemp}>{Math.round(result.weather.temperature)}°C</Text>
-                            )}
-                            <View style={styles.weatherMetrics}>
-                              {result.weather && (
-                                <>
-                                  <Text style={styles.weatherMetricText}>טמפ' מורגשת: {Math.round(result.weather.apparent_temperature)}°C</Text>
-                                  <Text style={styles.weatherMetricText}>גשם: {result.weather.is_rainy ? 'כן 🌧️' : 'לא ☀️'}</Text>
-                                </>
-                              )}
-                              <Text style={[styles.weatherMetricText, { color: '#B45309', marginTop: 4, fontWeight: '700' }]}>
-                                {result.weather_display_note_he}
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-                      )}
-                    </View>
-                  )}
-
-                  {/* Summary Text (Hebrew translation by LLM - Epic 1) */}
-                  <View style={styles.summaryCard}>
-                    <View style={styles.summaryHeader}>
-                      <Text style={styles.summaryLabel}>כוונת הסטיילינג שנמצאה:</Text>
-                    </View>
-                    <Text style={styles.summaryText}>
-                      {result.styling_context.extracted_summary_he}
-                    </Text>
-
-                    <View style={styles.divider} />
-
-                    {/* Extracted Context Elements */}
-                    <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>🧥 שכבת לבוש:</Text>
-                      <Text style={styles.detailValue}>{translateLayer(result.styling_context.layer_constraints)}</Text>
-                    </View>
-
-                    <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>👔 רמת רשמיות:</Text>
-                      <View style={styles.starAlign}>
-                        {renderFormalityStars(result.styling_context.formality_level)}
-                      </View>
-                    </View>
-
-                    {/* Preferred and Avoided Colors */}
-                    <View style={styles.colorSection}>
-                      <Text style={styles.colorSectionLabel}>🎨 צבעים מועדפים:</Text>
-                      <View style={styles.tagsRow}>
-                        {result.styling_context.preferred_colors.length > 0 ? (
-                          result.styling_context.preferred_colors.map((color, idx) => (
-                            <View key={idx} style={styles.tag}>
-                              <Text style={styles.tagText}>{color}</Text>
-                            </View>
-                          ))
-                        ) : (
-                          <Text style={styles.emptyText}>ללא העדפה מוגדרת</Text>
-                        )}
-                      </View>
-                    </View>
-
-                    <View style={styles.colorSection}>
-                      <Text style={styles.colorSectionLabel}>🚫 צבעים להימנעות:</Text>
-                      <View style={styles.tagsRow}>
-                        {result.styling_context.avoid_colors.length > 0 ? (
-                          result.styling_context.avoid_colors.map((color, idx) => (
-                            <View key={idx} style={[styles.tag, styles.tagAvoid]}>
-                              <Text style={[styles.tagText, styles.tagTextAvoid]}>{color}</Text>
-                            </View>
-                          ))
-                        ) : (
-                          <Text style={styles.emptyText}>ללא מגבלת צבע</Text>
-                        )}
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Pagination Dots Header */}
+                  {/* 1. Top Pagination Dots */}
                   {outfits.length > 1 ? (
-                    <View style={styles.paginationRow}>
+                    <View style={styles.cleanPaginationRow}>
                       {outfits.map((_, idx) => (
                         <TouchableOpacity
                           key={idx}
@@ -942,23 +792,24 @@ export default function OutfitsScreen() {
                     </View>
                   ) : null}
 
-                  {/* 1. Rationale Card */}
-                  <StylistRationaleCard
-                    rationale={currentOutfit?.rationale}
-                    matchScore={currentOutfit?.total_score || 0.85}
-                  />
-
-                  {/* 2. Magazine Collage Canvas */}
+                  {/* 2. Hero Magazine Collage Canvas (Bigger, cleaner focus on clothes) */}
                   {currentOutfit ? (
                     <OutfitCollageCanvas
                       items={currentOutfit.items}
                       templateType={currentOutfit.template_type}
                       onShuffleItem={handleShuffleItemSlot}
+                      onPressItem={(item) => setSelectedGarment(item)}
                       shufflingCategory={shufflingCategory}
                     />
                   ) : null}
 
-                  {/* 3. Action Toolbar */}
+                  {/* 3. Clean Stylist Rationale Card */}
+                  <StylistRationaleCard
+                    rationale={currentOutfit?.rationale}
+                    matchScore={currentOutfit?.total_score || 0.85}
+                  />
+
+                  {/* 4. Action Toolbar */}
                   <OutfitActionToolbar
                     isFavorite={isCurrentOutfitFavorited()}
                     isWearingToday={wearingTodayIndex === activeOutfitIndex}
@@ -966,16 +817,6 @@ export default function OutfitsScreen() {
                     onToggleFavorite={handleToggleFavorite}
                     onLogWearingToday={handleLogWearingToday}
                   />
-
-                  {/* Start Over / Reset Control */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={handleReset}
-                    style={styles.resetButton}
-                  >
-                    <Ionicons name="refresh-outline" size={18} color={colors.textPrimary} style={styles.submitIcon} />
-                    <Text style={styles.resetButtonText}>התחל מחדש</Text>
-                  </TouchableOpacity>
                 </View>
               )}
             </ScrollView>
@@ -1018,6 +859,7 @@ export default function OutfitsScreen() {
                       items={selectedSavedOutfit.items}
                       templateType={selectedSavedOutfit.template_type}
                       onShuffleItem={undefined}
+                      onPressItem={(item) => setSelectedGarment(item)}
                     />
 
                     {/* Remove Action Button in Modal */}
@@ -1039,6 +881,93 @@ export default function OutfitsScreen() {
               </ScrollView>
             </View>
           </View>
+        </Modal>
+
+        {/* Garment ID Card Modal (תעודת זהות של פריט) */}
+        <Modal
+          visible={Boolean(selectedGarment)}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setSelectedGarment(null)}
+          statusBarTranslucent={true}
+        >
+          <TouchableOpacity
+            style={styles.garmentModalOverlay}
+            activeOpacity={1}
+            onPress={() => setSelectedGarment(null)}
+          >
+            <TouchableOpacity
+              style={styles.garmentModalCard}
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+            >
+              {/* Close Button */}
+              <TouchableOpacity
+                style={styles.garmentModalClose}
+                onPress={() => setSelectedGarment(null)}
+                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+              >
+                <Ionicons name="close" size={20} color={colors.textPrimary} />
+              </TouchableOpacity>
+
+              {selectedGarment ? (
+                <View style={styles.garmentModalBody}>
+                  {/* Large High-Quality Image */}
+                  <View style={styles.garmentImageContainer}>
+                    {selectedGarment.image_url ? (
+                      <Image
+                        source={{ uri: selectedGarment.image_url }}
+                        style={styles.garmentModalImage}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <View style={[styles.garmentColorPlaceholder, { backgroundColor: selectedGarment.color_hex || colors.border }]}>
+                        <Ionicons name="shirt" size={44} color="#FFFFFF" />
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Garment Name / Title */}
+                  <Text style={styles.garmentModalName}>{selectedGarment.name}</Text>
+                  
+                  {/* Category Pill */}
+                  <View style={styles.garmentCategoryBadge}>
+                    <Text style={styles.garmentCategoryText}>
+                      {getCategoryHebrew(selectedGarment.category)}
+                    </Text>
+                  </View>
+
+                  {/* Details Grid */}
+                  <View style={styles.garmentDetailsList}>
+                    {/* Color Swatch */}
+                    {selectedGarment.color_hex ? (
+                      <View style={styles.garmentDetailRow}>
+                        <Text style={styles.garmentDetailLabel}>צבע דומיננטי:</Text>
+                        <View style={styles.garmentColorRow}>
+                          <View style={[styles.garmentColorCircle, { backgroundColor: selectedGarment.color_hex }]} />
+                          <Text style={styles.garmentDetailValue}>{selectedGarment.color_hex}</Text>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {/* Style Tags */}
+                    {selectedGarment.style_tags && selectedGarment.style_tags.length > 0 ? (
+                      <View style={styles.garmentDetailColumn}>
+                        <Text style={styles.garmentDetailLabel}>תגיות וסגנון:</Text>
+                        <View style={styles.garmentTagsRow}>
+                          {selectedGarment.style_tags.map((tag, idx) => (
+                            <View key={idx} style={styles.garmentTagPill}>
+                              <Text style={styles.garmentTagText}>{tag}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          </TouchableOpacity>
         </Modal>
 
         {/* Toast Notification Popup */}
@@ -1098,172 +1027,241 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 8,
   },
-  sectionLabel: {
+  // Clean Minimalist Redesign Styles
+  compactWeatherPill: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+    marginBottom: 16,
+    gap: 6,
+  },
+  compactWeatherText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  compactWeatherEmoji: {
+    fontSize: 14,
+  },
+  cleanHeader: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  cleanMainTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  cleanSubtitle: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    paddingHorizontal: 16,
+  },
+  cleanSectionLabel: {
     fontSize: 13,
     fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'right',
     marginBottom: 10,
   },
-  chipsContainer: {
-    flexDirection: 'row-reverse', // RTL alignment
+  cleanChipsContainer: {
+    flexDirection: 'row-reverse',
     flexWrap: 'wrap',
-    marginBottom: 20,
     gap: 8,
+    marginBottom: 20,
   },
-  chip: {
-    backgroundColor: '#F3F4F6',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+  cleanChip: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+    gap: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  chipActive: {
+  cleanChipActive: {
     backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    borderColor: colors.secondary,
+    borderColor: colors.primary,
   },
-  chipText: {
-    fontSize: 12,
+  cleanChipIcon: {
+    fontSize: 14,
+  },
+  cleanChipText: {
+    fontSize: 13,
     fontWeight: '600',
     color: colors.textPrimary,
   },
-  inputContainer: {
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: '#FAFAFA',
-    marginBottom: 20,
-  },
-  textInput: {
-    fontSize: 14,
-    color: colors.textPrimary,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    paddingLeft: 36, // leave room for clear button
-    textAlign: 'right', // RTL text entry
-    minHeight: 100,
-    textAlignVertical: 'top',
-  },
-  clearButton: {
-    position: 'absolute',
-    left: 10,
-    top: 10,
-  },
-  submitButton: {
-    backgroundColor: colors.secondary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    width: '100%',
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  submitButtonDisabled: {
-    backgroundColor: '#D1D5DB',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  submitIcon: {
-    marginRight: 6,
-  },
-  submitButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
+  cleanChipTextActive: {
+    color: colors.primary,
     fontWeight: '700',
   },
-  starsRow: {
-    flexDirection: 'row-reverse',
-  },
-  headerRow: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  titleContainer: {
-    alignItems: 'flex-start',
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    textAlign: 'right',
-  },
-  screenSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 2,
-    textAlign: 'right',
-  },
-  aiHeaderBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(124, 62, 237, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchBarContainer: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    marginHorizontal: 16,
-    marginVertical: 10,
-    paddingHorizontal: 14,
-    height: 46,
+  cleanInputContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E5E7EB',
+    padding: 14,
+    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    elevation: 1,
+    position: 'relative',
   },
-  searchIcon: {
-    marginLeft: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
+  cleanTextInput: {
+    fontSize: 15,
     color: colors.textPrimary,
     textAlign: 'right',
     writingDirection: 'rtl',
+    minHeight: 80,
+    textAlignVertical: 'top',
   },
-  filterPillsRow: {
-    marginBottom: 8,
+  cleanClearButton: {
+    position: 'absolute',
+    left: 10,
+    top: 10,
+    padding: 4,
   },
-  pillsScroll: {
-    paddingHorizontal: 16,
-    gap: 8,
-    flexDirection: 'row-reverse',
-  },
-  pillButton: {
+  cleanOuterwearToggle: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.card,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+    alignSelf: 'flex-start',
+    backgroundColor: '#F9FAFB',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E5E7EB',
+    gap: 8,
+    marginBottom: 20,
   },
-  activePillButton: {
-    backgroundColor: colors.secondary,
-    borderColor: colors.secondary,
+  cleanOuterwearToggleActive: {
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    borderColor: colors.primary,
   },
-  pillText: {
-    fontSize: 12,
+  cleanOuterwearText: {
+    fontSize: 13,
     fontWeight: '600',
     color: colors.textSecondary,
   },
-  activePillText: {
+  cleanOuterwearTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  cleanSubmitButton: {
+    backgroundColor: colors.primary,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    borderRadius: 14,
+    width: '100%',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  cleanSubmitButtonDisabled: {
+    backgroundColor: '#E5E7EB',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  cleanSubmitButtonText: {
     color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  resultsNavBar: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0,0.04)',
+    backgroundColor: colors.background,
+  },
+  backButton: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: '#F3F4F6',
+  },
+  backButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  resultsBadgeContainer: {
+    alignItems: 'center',
+  },
+  resultsTitleText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  refreshIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cleanResultsScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 40,
+  },
+  cleanResultsContainer: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  cleanPaginationRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 10,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#D1D5DB',
+  },
+  activeDot: {
+    width: 22,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
   },
   mainScrollView: {
     flex: 1,
@@ -1322,23 +1320,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  paginationRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    marginVertical: 12,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.border,
-  },
-  activeDot: {
-    width: 24,
-    backgroundColor: colors.secondary,
-  },
   toastContainer: {
     position: 'absolute',
     bottom: 30,
@@ -1366,168 +1347,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 20,
   },
-  weatherCard: {
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.02,
-    shadowRadius: 6,
-    elevation: 1,
+  titleContainer: {
+    alignItems: 'flex-start',
+    marginBottom: 14,
   },
-  weatherCardOverride: {
-    alignItems: 'flex-end',
-  },
-  weatherOverrideHeader: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  weatherCardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#92400E',
-    textAlign: 'right',
-  },
-  weatherCardText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#B45309',
-    textAlign: 'right',
-    marginBottom: 4,
-  },
-  weatherCardSubText: {
-    fontSize: 12,
-    color: '#D97706',
-    textAlign: 'right',
-    lineHeight: 16,
-  },
-  weatherDetails: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  weatherTemp: {
-    fontSize: 32,
+  screenTitle: {
+    fontSize: 22,
     fontWeight: '800',
-    color: '#B45309',
-  },
-  weatherMetrics: {
-    alignItems: 'flex-end',
-  },
-  weatherMetricText: {
-    fontSize: 12,
-    color: '#D97706',
-    marginBottom: 2,
-  },
-  summaryCard: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    marginBottom: 16,
-  },
-  summaryHeader: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  summaryLabel: {
-    fontSize: 13,
-    fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'right',
   },
-  summaryText: {
-    fontSize: 14,
-    lineHeight: 20,
+  screenSubtitle: {
+    fontSize: 13,
     color: colors.textSecondary,
+    marginTop: 2,
     textAlign: 'right',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 14,
-  },
-  detailRow: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  detailLabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  detailValue: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  starAlign: {
-    alignItems: 'flex-end',
-  },
-  colorSection: {
-    marginTop: 12,
-    alignItems: 'flex-end',
-  },
-  colorSectionLabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginBottom: 8,
-  },
-  tagsRow: {
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tag: {
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-    borderColor: 'rgba(16, 185, 129, 0.2)',
-    borderWidth: 1,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  tagAvoid: {
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    borderColor: 'rgba(239, 68, 68, 0.2)',
-  },
-  tagText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#059669',
-  },
-  tagTextAvoid: {
-    color: '#DC2626',
-  },
-  emptyText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontStyle: 'italic',
-  },
-  resetButton: {
-    backgroundColor: '#FAFAFA',
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    width: '100%',
-    marginTop: 16,
-  },
-  resetButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
   segmentContainer: {
     flexDirection: 'row-reverse',
@@ -1677,5 +1511,140 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 32,
+  },
+  // Garment ID Card Modal Styles (תעודת זהות של פריט)
+  garmentModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  garmentModalCard: {
+    width: '92%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 8,
+    position: 'relative',
+  },
+  garmentModalClose: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  garmentModalBody: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  garmentImageContainer: {
+    width: '100%',
+    height: 180,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    overflow: 'hidden',
+  },
+  garmentModalImage: {
+    width: '90%',
+    height: '90%',
+  },
+  garmentColorPlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  garmentModalName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  garmentCategoryBadge: {
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  garmentCategoryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  garmentDetailsList: {
+    width: '100%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+  },
+  garmentDetailRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  garmentDetailColumn: {
+    alignItems: 'flex-end',
+    width: '100%',
+  },
+  garmentDetailLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginBottom: 4,
+  },
+  garmentColorRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 6,
+  },
+  garmentColorCircle: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.1)',
+  },
+  garmentDetailValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  garmentTagsRow: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    gap: 6,
+    width: '100%',
+  },
+  garmentTagPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  garmentTagText: {
+    fontSize: 11,
+    color: colors.textPrimary,
+    fontWeight: '600',
   },
 });
