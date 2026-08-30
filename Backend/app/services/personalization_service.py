@@ -5,7 +5,7 @@ Implements category cluster centroid tracking, positive feedback learning, and n
 
 import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Union
+from typing import List, Optional, Union, Tuple
 from uuid import UUID
 
 import numpy as np
@@ -327,3 +327,57 @@ class PersonalizationService:
         )
         result = await db.execute(stmt)
         return list(result.scalars().all())
+
+    async def calculate_outfit_style_score(
+        self,
+        db: AsyncSession,
+        user_id: Union[str, UUID],
+        style_category: Optional[str],
+        item_embeddings: List[Union[List[float], np.ndarray]],
+    ) -> Tuple[float, float]:
+        """
+        Calculates the contextual style alignment score (S_style) and effective weight (w_style).
+        
+        Formula:
+            S_style = (1 / M) * sum_m ( (dot(v_m, v_style) + 1.0) / 2.0 )
+            clamped to [0.0, 1.0].
+            
+        Returns:
+            Tuple[float, float]: (s_style, effective_w_style)
+            - Warm state (profile exists): (s_style in [0.0, 1.0], 0.20)
+            - Cold start (no profile): (0.0, 0.0)
+        """
+        if not item_embeddings:
+            return 0.0, 0.0
+
+        user_uuid = self._ensure_uuid(user_id)
+        norm_category = self._normalize_category(style_category)
+        
+        target_profile: Optional[UserStyleProfile] = None
+        if norm_category is not None:
+            target_profile = await self.get_user_style_profile(db=db, user_id=user_uuid, style_category=norm_category)
+        else:
+            all_profiles = await self.get_all_user_style_profiles(db=db, user_id=user_uuid)
+            valid_profiles = [p for p in all_profiles if p.centroid_embedding is not None and len(p.centroid_embedding) > 0]
+            if valid_profiles:
+                target_profile = valid_profiles[0]
+
+        if target_profile is None or target_profile.centroid_embedding is None or len(target_profile.centroid_embedding) == 0:
+            return 0.0, 0.0
+
+        v_style = l2_normalize(target_profile.centroid_embedding)
+        sim_scores = []
+        for emb in item_embeddings:
+            if emb is not None and len(emb) > 0:
+                v_m = l2_normalize(emb)
+                dot = float(np.dot(v_m, v_style))
+                # Scale from [-1.0, 1.0] to [0.0, 1.0]
+                scaled_sim = max(0.0, min(1.0, (dot + 1.0) / 2.0))
+                sim_scores.append(scaled_sim)
+
+        if not sim_scores:
+            return 0.0, 0.0
+
+        s_style = float(np.mean(sim_scores))
+        return s_style, 0.20
+

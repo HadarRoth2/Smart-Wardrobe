@@ -45,6 +45,7 @@ class OutfitResponse(BaseModel):
     total_score: float
     edge_score: float
     relevance_score: float
+    style_score: Optional[float] = Field(default=0.0, description="Personalized style centroid alignment score (S_style)")
     rationale: Optional[str] = Field(default=None, description="Personalized Hebrew stylist fashion explanation")
 
 
@@ -68,6 +69,7 @@ class ShuffleSlotResponse(BaseModel):
     total_score: float
     edge_score: float
     relevance_score: float
+    style_score: Optional[float] = Field(default=0.0, description="Personalized style centroid alignment score (S_style)")
     rationale: str = Field(..., description="Updated personalized Hebrew stylist fashion explanation for the new combination")
 
 
