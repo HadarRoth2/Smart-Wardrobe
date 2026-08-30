@@ -21,15 +21,13 @@ class ScoredClothingItem(BaseModel):
     )
 
     model_config = ConfigDict(from_attributes=True)
-
-
 class RecommendationRequest(BaseModel):
     """Request payload for outfit generation."""
     prompt: Optional[str] = Field(default=None, description="Optional text context/prompt (e.g. 'casual summer outfit')")
     require_outerwear: bool = Field(default=False, description="If True, forces generated outfits to include outerwear")
     top_k: int = Field(default=3, ge=1, le=10, description="Number of top outfit recommendations to return")
-
-
+    styling_context: Optional[dict] = Field(default=None, description="Optional parsed styling context dictionary from parse-context endpoint")
+    shuffle: bool = Field(default=False, description="If True, adds random perturbation to the rankings for shuffling")
 class OutfitItemResponse(BaseModel):
     """Schema representing an individual item within a recommended outfit."""
     id: str
@@ -54,3 +52,44 @@ class RecommendationResponse(BaseModel):
     """Response payload returned by POST /api/recommendations/generate."""
     outfits: List[OutfitResponse]
     count: int
+
+
+class ShuffleSlotRequest(BaseModel):
+    """Request payload to shuffle a single slot/item in the outfit collage."""
+    current_item_ids: List[str] = Field(..., description="IDs of the items currently in the recommended outfit")
+    shuffle_category: str = Field(..., description="The category category to replace/shuffle (e.g. 'tops', 'bottoms', 'shoes')")
+    prompt: Optional[str] = Field(default=None, description="Optional original prompt text context")
+    styling_context: Optional[dict] = Field(default=None, description="Optional parsed styling context dictionary")
+
+
+class ShuffleSlotResponse(BaseModel):
+    """Response payload returned by POST /api/recommendations/shuffle-slot."""
+    replacement_item: OutfitItemResponse
+    total_score: float
+    edge_score: float
+    relevance_score: float
+    rationale: str = Field(..., description="Updated personalized Hebrew stylist fashion explanation for the new combination")
+
+
+from datetime import datetime
+
+class FavoriteOutfitToggleRequest(BaseModel):
+    """Payload to save or unsave a favorite outfit in the database."""
+    item_ids: List[str] = Field(..., description="UUID strings of the items composing the outfit")
+    total_score: float = Field(..., description="The overall match score percentage of this outfit")
+    rationale: Optional[str] = Field(default=None, description="The AI stylist explanation associated with this outfit")
+
+
+class FavoriteToggleResponse(BaseModel):
+    """Indicates if the outfit was added or removed from favorites."""
+    status: str = Field(..., description="Can be 'added' or 'removed'")
+    id: Optional[str] = Field(default=None, description="The UUID of the saved outfit in DB if added")
+
+
+class FavoriteOutfitResponse(BaseModel):
+    """Details of a persistent user favorite outfit from the database."""
+    id: str = Field(..., description="UUID string of the favorite outfit record")
+    items: List[OutfitItemResponse] = Field(..., description="Garments making up the saved outfit combination")
+    total_score: float = Field(..., description="The overall compatibility/relevance match score")
+    rationale: Optional[str] = Field(default=None, description="AI fashion stylist advice")
+    created_at: datetime = Field(..., description="Timestamp of when the outfit was saved")

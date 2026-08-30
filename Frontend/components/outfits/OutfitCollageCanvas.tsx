@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Image } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { OutfitItem } from '@/services/recommendationApi';
@@ -8,12 +8,14 @@ interface OutfitCollageCanvasProps {
   items: OutfitItem[];
   templateType: string;
   onShuffleItem?: (category: string, currentItemId: string) => void;
+  shufflingCategory?: string | null;
 }
 
 export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
   items,
   templateType,
   onShuffleItem,
+  shufflingCategory,
 }) => {
   // Helper to categorize item by category type
   const getItemByCategory = (catKey: string): OutfitItem | undefined => {
@@ -73,9 +75,17 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
               style={styles.shuffleButton}
               activeOpacity={0.7}
               onPress={() => onShuffleItem(categoryName, item.id)}
+              disabled={shufflingCategory === categoryName}
             >
               <Ionicons name="swap-horizontal" size={14} color={colors.primary} />
             </TouchableOpacity>
+          ) : null}
+
+          {/* Slot Shuffling Loading Indicator Overlay */}
+          {shufflingCategory === categoryName ? (
+            <View style={styles.loadingOverlay}>
+              <ActivityIndicator size="small" color={colors.primary} />
+            </View>
           ) : null}
         </View>
 
@@ -244,5 +254,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
   },
 });

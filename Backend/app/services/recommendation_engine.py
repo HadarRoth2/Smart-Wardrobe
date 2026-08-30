@@ -4,12 +4,109 @@ Searches the in-memory NetworkX k-Partite wardrobe graph for optimal mutually co
 """
 
 import heapq
+import random
+import logging
 from typing import Any, Dict, List, Optional, Set, Tuple
 import networkx as nx
 import numpy as np
 
 from app.services.graph_service import normalize_category
 from app.services.scoring_service import compute_cosine_similarity
+
+logger = logging.getLogger(__name__)
+
+
+def compute_metadata_relevance(node_data: Dict[str, Any], styling_context: Dict[str, Any]) -> float:
+    """
+    Computes a relevance score adjustment (between -1.0 and 1.0) based on
+    structured styling constraints like avoided colors, style vibes, occasion, and formality.
+    """
+    # 1. Color Filtering: If color matches any avoided colors, penalize heavily
+    color_hex = str(node_data.get("color_hex", "")).strip().lower()
+    avoid_colors = [str(c).strip().lower() for c in styling_context.get("avoid_colors", []) if c]
+    
+    # Simple color name/hex approximations
+    color_name_map = {
+        "black": "#000000", "שחור": "#000000",
+        "white": "#ffffff", "לבן": "#ffffff",
+        "red": "#ff0000", "אדום": "#ff0000",
+        "blue": "#0000ff", "כחול": "#0000ff",
+        "green": "#008000", "ירוק": "#008000",
+        "yellow": "#ffff00", "צהוב": "#ffff00",
+        "pink": "#ffc0cb", "ורוד": "#ffc0cb",
+        "purple": "#800080", "סגול": "#800080",
+        "brown": "#a52a2a", "חום": "#a52a2a",
+        "grey": "#808080", "gray": "#808080", "אפור": "#808080",
+        "beige": "#f5f5dc", "בז'": "#f5f5dc",
+    }
+    
+    for ac in avoid_colors:
+        if ac == color_hex:
+            return -10.0
+        if ac in color_name_map and color_name_map[ac] == color_hex:
+            return -10.0
+        item_name = str(node_data.get("name", "")).lower()
+        if ac in item_name:
+            return -10.0
+        
+    score = 0.0
+    style_tags = [str(t).strip().lower() for t in node_data.get("style_tags", []) if t]
+    category = str(node_data.get("category", "")).strip().lower()
+    
+    # Occasion and style vibe flags
+    occasion = str(styling_context.get("occasion", "")).strip().lower()
+    style_vibes = [str(v).strip().lower() for v in styling_context.get("style_vibe", []) if v]
+    
+    is_sporty = (occasion == "sports") or any(v in style_vibes for v in ("sporty", "sports", "activewear", "gym"))
+    is_formal = (occasion in ("formal", "business", "work")) or any(v in style_vibes for v in ("formal", "elegant", "office", "business", "professional"))
+    is_date = (occasion in ("date_night", "party", "social")) or any(v in style_vibes for v in ("romantic", "date", "party", "chic"))
+    
+    # 2. Sporty Alignment
+    if is_sporty:
+        if any(tag in style_tags for tag in ("sporty", "sports", "activewear", "gym", "comfortable", "casual")):
+            score += 0.5
+        if any(tag in style_tags for tag in ("formal", "elegant", "office", "business", "chic", "party")):
+            score -= 0.8
+        if category == "shoes" and any(tag in style_tags for tag in ("heels", "sandals", "boots", "loafers")):
+            score -= 0.8
+            
+    # 3. Formal/Elegant Alignment
+    if is_formal:
+        if any(tag in style_tags for tag in ("formal", "elegant", "office", "business", "work", "chic")):
+            score += 0.5
+        if any(tag in style_tags for tag in ("sporty", "activewear", "streetwear", "casual")):
+            score -= 0.6
+        if category == "shoes" and any(tag in style_tags for tag in ("sneakers", "sporty")):
+            score -= 0.6
+            
+    # 4. Date Night Alignment
+    if is_date:
+        if any(tag in style_tags for tag in ("chic", "elegant", "romantic", "date", "party", "night")):
+            score += 0.4
+        if any(tag in style_tags for tag in ("sporty", "activewear")):
+            score -= 0.6
+        if category == "shoes" and any(tag in style_tags for tag in ("sneakers", "sporty")):
+            score -= 0.5
+
+    # 5. General Vibe matching
+    for vibe in style_vibes:
+        if vibe in style_tags:
+            score += 0.2
+            
+    # 6. Formality matching
+    formality_level = styling_context.get("formality_level", 1)
+    if formality_level >= 4:
+        if any(tag in style_tags for tag in ("formal", "elegant", "chic")):
+            score += 0.3
+        if any(tag in style_tags for tag in ("sporty", "casual")):
+            score -= 0.5
+    elif formality_level <= 2:
+        if any(tag in style_tags for tag in ("casual", "comfortable", "basic")):
+            score += 0.2
+        if any(tag in style_tags for tag in ("formal", "elegant")):
+            score -= 0.4
+            
+    return score
 
 
 class OutfitRecommendationEngine:
@@ -21,8 +118,10 @@ class OutfitRecommendationEngine:
         self,
         graph: nx.Graph,
         query_embedding: Optional[List[float]] = None,
+        styling_context: Optional[Dict[str, Any]] = None,
         top_k: int = 3,
         require_outerwear: bool = False,
+        shuffle: bool = False,
     ) -> List[Dict[str, Any]]:
         """
         Find top_k highest scoring outfit combinations (cliques) in the wardrobe graph.
@@ -32,34 +131,69 @@ class OutfitRecommendationEngine:
         - One-Piece: 1 one_piece + 1 shoes (+ optional 1 outerwear)
 
         Scoring:
-        Final_Score = (1 - lambda) * S_edges + lambda * S_relevance
-        (lambda = 0.35 if query_embedding is provided, else 0.0)
+        Final_Score = S_edges * S_relevance (Multiplicative Scoring)
         """
         if graph.number_of_nodes() == 0:
             return []
 
-        lambda_weight = 0.35 if query_embedding is not None else 0.0
-
-        # Pre-compute relevance score per node if query_embedding is provided
+        # Determine if we have query context
+        has_prompt = query_embedding is not None
+        has_styling_ctx = styling_context is not None and isinstance(styling_context, dict)
         node_relevance: Dict[str, float] = {}
-        if query_embedding is not None:
+
+        # 1. Pre-compute unit vector representation of query embedding if provided
+        q_unit = None
+        if has_prompt:
             q_arr = query_embedding if isinstance(query_embedding, np.ndarray) else np.asarray(query_embedding, dtype=np.float32)
             if q_arr.size > 0:
                 q_norm = float(np.linalg.norm(q_arr))
                 q_unit = q_arr / q_norm if q_norm > 0 else q_arr
-                for n, data in graph.nodes(data=True):
-                    unit_v = data.get("_unit_vec")
-                    if unit_v is not None:
-                        dot = float(np.dot(q_unit, unit_v))
-                        dot = max(-1.0, min(1.0, dot))
-                        node_relevance[str(n)] = (dot + 1.0) / 2.0
-                    else:
-                        node_relevance[str(n)] = compute_cosine_similarity(query_embedding, data.get("embedding"))
 
-        # Pre-build edge weights map & adjacency sets for ultra-fast candidate clique evaluation
+        # 2. Compute hybrid relevance scores per node
+        for n, data in graph.nodes(data=True):
+            node_id = str(n)
+            
+            # Base semantic relevance (from CLIP)
+            clip_rel = 0.5  # Default middle score if no prompt/embedding
+            if has_prompt:
+                unit_v = data.get("_unit_vec")
+                if unit_v is not None and q_unit is not None:
+                    dot = float(np.dot(q_unit, unit_v))
+                    dot = max(-1.0, min(1.0, dot))
+                    clip_rel = (dot + 1.0) / 2.0
+                else:
+                    clip_rel = compute_cosine_similarity(query_embedding, data.get("embedding"))
+            
+            # Metadata-based rule relevance (from parsed Gemini context)
+            meta_rel = 0.0
+            if has_styling_ctx:
+                meta_rel = compute_metadata_relevance(data, styling_context)
+
+            # Check if strictly filtered out (e.g. avoided color matched)
+            if meta_rel <= -9.0:
+                node_relevance[node_id] = 0.0
+            else:
+                # Scale metadata relevance from [-1.0, 1.0] to [0.0, 1.0]
+                meta_scaled = max(0.0, min(1.0, (meta_rel + 1.0) / 2.0))
+                
+                # Combine CLIP semantic and Metadata rules
+                if has_prompt:
+                    node_relevance[node_id] = 0.50 * clip_rel + 0.50 * meta_scaled
+                else:
+                    node_relevance[node_id] = meta_scaled
+
+            # Add random perturbation if shuffling is requested to introduce novel variations
+            if shuffle:
+                node_relevance[node_id] += random.uniform(-0.15, 0.15)
+                node_relevance[node_id] = max(0.0, min(1.0, node_relevance[node_id]))
+
+        # 3. Pre-build edge weights map & adjacency sets
         edge_weights_map: Dict[Tuple[str, str], float] = {}
         for u, v, data in graph.edges(data=True):
             w = float(data.get("weight", 0.0))
+            if shuffle:
+                w += random.uniform(-0.15, 0.15)
+                w = max(0.0, min(1.0, w))
             su, sv = str(u), str(v)
             edge_weights_map[(su, sv)] = w
             edge_weights_map[(sv, su)] = w
@@ -102,7 +236,7 @@ class OutfitRecommendationEngine:
             if not cand_b_set or not cand_s_set:
                 continue
 
-            # Candidate neighbor pruning for dense graph scaling (top 8 neighbors per category)
+            # Candidate neighbor pruning for dense graph scaling
             cand_b = sorted(cand_b_set, key=lambda b: edge_weights_map[(t, b)], reverse=True)[:8] if len(cand_b_set) > 8 else list(cand_b_set)
             cand_s_list = sorted(cand_s_set, key=lambda s: edge_weights_map[(t, s)], reverse=True)[:8] if len(cand_s_set) > 8 else list(cand_s_set)
             cand_s = set(cand_s_list)
@@ -114,8 +248,8 @@ class OutfitRecommendationEngine:
                     continue
 
                 w_tb = edge_weights_map[(t, b)]
-                rel_t = node_relevance.get(t, 0.0) if node_relevance else 0.0
-                rel_b = node_relevance.get(b, 0.0) if node_relevance else 0.0
+                rel_t = node_relevance.get(t, 0.5)
+                rel_b = node_relevance.get(b, 0.5)
 
                 for s in valid_shoes:
                     base_nodes = (t, b, s)
@@ -124,15 +258,11 @@ class OutfitRecommendationEngine:
                     base_edge_sum = w_tb + w_ts + w_bs
                     s_edges_3 = base_edge_sum / 3.0
 
-                    if node_relevance:
-                        rel_s = node_relevance.get(s, 0.0)
-                        base_rel_sum = rel_t + rel_b + rel_s
-                        s_rel_3 = base_rel_sum / 3.0
-                        score_3 = (1.0 - lambda_weight) * s_edges_3 + lambda_weight * s_rel_3
-                    else:
-                        base_rel_sum = 0.0
-                        s_rel_3 = 0.0
-                        score_3 = s_edges_3
+                    rel_s = node_relevance.get(s, 0.5)
+                    s_rel_3 = (rel_t + rel_b + rel_s) / 3.0
+                    
+                    # Multiplicative score
+                    score_3 = s_edges_3 * s_rel_3
 
                     if not require_outerwear:
                         add_item(score_3, s_edges_3, s_rel_3, "standard", base_nodes)
@@ -152,13 +282,11 @@ class OutfitRecommendationEngine:
                                 w_so = edge_weights_map[(s, o)]
                                 s_edges_4 = (base_edge_sum + w_to + w_bo + w_so) / 6.0
 
-                                if node_relevance:
-                                    rel_o = node_relevance.get(o, 0.0)
-                                    s_rel_4 = (base_rel_sum + rel_o) / 4.0
-                                    score_4 = (1.0 - lambda_weight) * s_edges_4 + lambda_weight * s_rel_4
-                                else:
-                                    s_rel_4 = 0.0
-                                    score_4 = s_edges_4
+                                rel_o = node_relevance.get(o, 0.5)
+                                s_rel_4 = (rel_t + rel_b + rel_s + rel_o) / 4.0
+                                
+                                # Multiplicative score
+                                score_4 = s_edges_4 * s_rel_4
 
                                 if score_4 > best_4_score:
                                     best_4_score = score_4
@@ -179,22 +307,18 @@ class OutfitRecommendationEngine:
                 continue
 
             valid_shoes = sorted(valid_shoes_set, key=lambda s: edge_weights_map[(op, s)], reverse=True)[:8] if len(valid_shoes_set) > 8 else list(valid_shoes_set)
-            rel_op = node_relevance.get(op, 0.0) if node_relevance else 0.0
+            rel_op = node_relevance.get(op, 0.5)
 
             for s in valid_shoes:
                 base_nodes = (op, s)
                 w_ops = edge_weights_map[(op, s)]
                 s_edges_2 = w_ops
 
-                if node_relevance:
-                    rel_s = node_relevance.get(s, 0.0)
-                    base_rel_sum = rel_op + rel_s
-                    s_rel_2 = base_rel_sum / 2.0
-                    score_2 = (1.0 - lambda_weight) * s_edges_2 + lambda_weight * s_rel_2
-                else:
-                    base_rel_sum = 0.0
-                    s_rel_2 = 0.0
-                    score_2 = s_edges_2
+                rel_s = node_relevance.get(s, 0.5)
+                s_rel_2 = (rel_op + rel_s) / 2.0
+                
+                # Multiplicative score
+                score_2 = s_edges_2 * s_rel_2
 
                 if not require_outerwear:
                     add_item(score_2, s_edges_2, s_rel_2, "one_piece", base_nodes)
@@ -213,13 +337,11 @@ class OutfitRecommendationEngine:
                             w_so = edge_weights_map[(s, o)]
                             s_edges_3 = (w_ops + w_opo + w_so) / 3.0
 
-                            if node_relevance:
-                                rel_o = node_relevance.get(o, 0.0)
-                                s_rel_3 = (base_rel_sum + rel_o) / 3.0
-                                score_3 = (1.0 - lambda_weight) * s_edges_3 + lambda_weight * s_rel_3
-                            else:
-                                s_rel_3 = 0.0
-                                score_3 = s_edges_3
+                            rel_o = node_relevance.get(o, 0.5)
+                            s_rel_3 = (rel_op + rel_s + rel_o) / 3.0
+                            
+                            # Multiplicative score
+                            score_3 = s_edges_3 * s_rel_3
 
                             if score_3 > best_3_score:
                                 best_3_score = score_3
@@ -236,24 +358,24 @@ class OutfitRecommendationEngine:
         if not candidate_heap and not require_outerwear:
             for t in tops:
                 t_neighbors = adj[t]
-                rel_t = node_relevance.get(t, 0.0) if node_relevance else 0.0
+                rel_t = node_relevance.get(t, 0.5)
                 for b in (t_neighbors & bottoms):
                     w = edge_weights_map[(t, b)]
-                    rel = (rel_t + node_relevance.get(b, 0.0)) / 2.0 if node_relevance else 0.0
-                    score = (1.0 - lambda_weight) * w + lambda_weight * rel
+                    rel = (rel_t + node_relevance.get(b, 0.5)) / 2.0
+                    score = w * rel
                     add_item(score, w, rel, "standard", (t, b))
                 for s in (t_neighbors & shoes):
                     w = edge_weights_map[(t, s)]
-                    rel = (rel_t + node_relevance.get(s, 0.0)) / 2.0 if node_relevance else 0.0
-                    score = (1.0 - lambda_weight) * w + lambda_weight * rel
+                    rel = (rel_t + node_relevance.get(s, 0.5)) / 2.0
+                    score = w * rel
                     add_item(score, w, rel, "standard", (t, s))
             for b in bottoms:
                 b_neighbors = adj[b]
-                rel_b = node_relevance.get(b, 0.0) if node_relevance else 0.0
+                rel_b = node_relevance.get(b, 0.5)
                 for s in (b_neighbors & shoes):
                     w = edge_weights_map[(b, s)]
-                    rel = (rel_b + node_relevance.get(s, 0.0)) / 2.0 if node_relevance else 0.0
-                    score = (1.0 - lambda_weight) * w + lambda_weight * rel
+                    rel = (rel_b + node_relevance.get(s, 0.5)) / 2.0
+                    score = w * rel
                     add_item(score, w, rel, "standard", (b, s))
 
         if not candidate_heap:

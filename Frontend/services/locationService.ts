@@ -57,6 +57,9 @@ export async function getCurrentCoordinates(): Promise<{ latitude: number; longi
   }
 }
 
+// In-memory cache for reverse geocoding to prevent hitting rate limits during frequent hot-reloads
+const geocodeCache = new Map<string, string>();
+
 /**
  * Perform reverse geocoding to resolve a human-readable city name from coordinates.
  */
@@ -65,14 +68,25 @@ export async function getCityFromCoordinates(
   longitude: number
 ): Promise<string | null> {
   try {
+    // Round to 2 decimal places (~1.1km radius) for caching key
+    const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)}`;
+    if (geocodeCache.has(cacheKey)) {
+      return geocodeCache.get(cacheKey)!;
+    }
+
     const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
     if (geocode && geocode.length > 0) {
       const address = geocode[0];
-      return address.city ?? address.subregion ?? address.district ?? address.name ?? null;
+      const cityName = address.city ?? address.subregion ?? address.district ?? address.name ?? null;
+      if (cityName) {
+        geocodeCache.set(cacheKey, cityName);
+      }
+      return cityName;
     }
     return null;
-  } catch (error) {
-    console.error('LocationService: Reverse geocoding failed:', error);
+  } catch (error: any) {
+    // Log as warning rather than breaking error if geocoding rate-limit is reached
+    console.warn('LocationService: Reverse geocoding unavailable (using coordinate fallback):', error?.message || error);
     return null;
   }
 }

@@ -8,7 +8,7 @@ from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
 from app.routers.recommendations import router as recommendations_router
 # Import models to ensure they are registered in Base.metadata for table creation
-from app.models import User, ClothingItem
+from app.models import User, ClothingItem, FavoriteOutfit
 from app.core.auth import get_current_user
 
 @asynccontextmanager

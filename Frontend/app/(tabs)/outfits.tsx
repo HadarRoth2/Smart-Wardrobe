@@ -13,6 +13,8 @@ import {
   Platform,
   Alert,
   RefreshControl,
+  Modal,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +25,9 @@ import { getCurrentCoordinates, getCityFromCoordinates } from '@/services/locati
 import {
   generateRecommendations,
   OutfitRecommendation,
+  shuffleOutfitSlot,
+  toggleFavoriteOutfit,
+  getFavoriteOutfits,
 } from '@/services/recommendationApi';
 import { OutfitCollageCanvas } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
@@ -86,6 +91,121 @@ export default function OutfitsScreen() {
   const [wearingTodayIndex, setWearingTodayIndex] = useState<number | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [requireOuterwear, setRequireOuterwear] = useState(false);
+  const [shufflingCategory, setShufflingCategory] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'recommended' | 'saved'>('recommended');
+  const [dbFavorites, setDbFavorites] = useState<any[]>([]);
+  const [selectedSavedOutfit, setSelectedSavedOutfit] = useState<OutfitRecommendation | null>(null);
+
+  const getMappedScorePercentage = (score: number) => {
+    if (score >= 0.70) {
+      return Math.min(99, Math.round(90 + (score - 0.70) * 30));
+    }
+    if (score >= 0.50) {
+      return Math.round(75 + (score - 0.50) * 75);
+    }
+    if (score >= 0.35) {
+      return Math.round(55 + (score - 0.35) * 133.3);
+    }
+    return Math.max(10, Math.round(score * 157));
+  };
+
+  const handleDeleteSavedOutfit = async (outfit: OutfitRecommendation) => {
+    try {
+      const currentItemIds = outfit.items.map(item => item.id);
+      showToast('מסיר מהמועדפים...');
+      
+      await toggleFavoriteOutfit({
+        item_ids: currentItemIds,
+        total_score: outfit.total_score,
+        rationale: outfit.rationale,
+      });
+
+      const favList = await getFavoriteOutfits();
+      setDbFavorites(favList);
+      
+      const updatedOutfits = favList.map(fav => ({
+        items: fav.items,
+        template_type: fav.items.length === 2 ? 'one_piece' : 'standard',
+        total_score: fav.total_score,
+        edge_score: fav.total_score,
+        relevance_score: fav.total_score,
+        rationale: fav.rationale
+      }));
+      setOutfits(updatedOutfits);
+      showToast('הלוק הוסר מהמועדפים');
+    } catch (err: any) {
+      console.warn('handleDeleteSavedOutfit failed:', err);
+      showToast('מחיקה נכשלה ❌');
+    }
+  };
+
+  useEffect(() => {
+    async function loadFavorites() {
+      try {
+        const favList = await getFavoriteOutfits();
+        setDbFavorites(favList);
+      } catch (err) {
+        console.warn('Failed to load favorites on mount:', err);
+      }
+    }
+    loadFavorites();
+  }, []);
+
+  const isCurrentOutfitFavorited = () => {
+    if (!currentOutfit) return false;
+    const currentItemIds = currentOutfit.items.map(item => item.id).sort().join(',');
+    return dbFavorites.some(fav => 
+      fav.items.map((item: any) => item.id).sort().join(',') === currentItemIds
+    );
+  };
+
+  const handleTabChange = async (tab: 'recommended' | 'saved') => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    
+    if (tab === 'saved') {
+      // 1. Instant 0ms render from memory cache if available
+      if (dbFavorites.length > 0) {
+        const cachedOutfits = dbFavorites.map(fav => ({
+          items: fav.items,
+          template_type: fav.items.length === 2 ? 'one_piece' : 'standard',
+          total_score: fav.total_score,
+          edge_score: fav.total_score,
+          relevance_score: fav.total_score,
+          rationale: fav.rationale
+        }));
+        setOutfits(cachedOutfits);
+        setActiveOutfitIndex(0);
+      } else {
+        setLoading(true);
+      }
+
+      // 2. Refresh from server in background (stale-while-revalidate)
+      try {
+        const favList = await getFavoriteOutfits();
+        setDbFavorites(favList);
+        
+        const mappedOutfits = favList.map(fav => ({
+          items: fav.items,
+          template_type: fav.items.length === 2 ? 'one_piece' : 'standard',
+          total_score: fav.total_score,
+          edge_score: fav.total_score,
+          relevance_score: fav.total_score,
+          rationale: fav.rationale
+        }));
+        setOutfits(mappedOutfits);
+      } catch (err) {
+        console.warn('Failed to refresh saved outfits:', err);
+        if (dbFavorites.length === 0) {
+          showToast('טעינת מועדפים נכשלה ❌');
+        }
+      } finally {
+        setLoading(false);
+      }
+    } else {
+      handleReset();
+    }
+  };
 
   // Fetch location and weather details once on screen mount
   useEffect(() => {
@@ -162,6 +282,8 @@ export default function OutfitsScreen() {
         prompt: cleanPrompt,
         require_outerwear: isHeavy,
         top_k: 4,
+        styling_context: parseResult.styling_context,
+        shuffle: false,
       });
 
       if (recData.outfits && recData.outfits.length > 0) {
@@ -222,13 +344,15 @@ export default function OutfitsScreen() {
   };
 
   const loadRecommendations = useCallback(
-    async (promptQuery?: string, forceOuterwear?: boolean) => {
+    async (promptQuery?: string, forceOuterwear?: boolean, isShuffle?: boolean) => {
       try {
         setLoading(true);
         const data = await generateRecommendations({
           prompt: promptQuery,
           require_outerwear: forceOuterwear ?? requireOuterwear,
           top_k: 4,
+          styling_context: result?.styling_context || null,
+          shuffle: isShuffle ?? false,
         });
 
         if (data.outfits && data.outfits.length > 0) {
@@ -245,7 +369,7 @@ export default function OutfitsScreen() {
         setRefreshing(false);
       }
     },
-    [requireOuterwear]
+    [requireOuterwear, result]
   );
 
   const handleRefresh = () => {
@@ -256,19 +380,49 @@ export default function OutfitsScreen() {
   const handleToggleOuterwear = () => {
     const nextOuterwear = !requireOuterwear;
     setRequireOuterwear(nextOuterwear);
-    loadRecommendations(prompt.trim() || undefined, nextOuterwear);
+    loadRecommendations(prompt.trim() || undefined, nextOuterwear, false);
   };
 
-  const handleToggleFavorite = () => {
-    const nextFavs = new Set(favorites);
-    if (nextFavs.has(activeOutfitIndex)) {
-      nextFavs.delete(activeOutfitIndex);
-      showToast('הלוק הוסר מהמועדפים');
-    } else {
-      nextFavs.add(activeOutfitIndex);
-      showToast('הלוק נשמר במועדפים! ❤️');
+  const handleToggleFavorite = async () => {
+    if (!currentOutfit) return;
+    try {
+      const currentItemIds = currentOutfit.items.map(item => item.id);
+      const isFav = isCurrentOutfitFavorited();
+      
+      showToast(isFav ? 'מסיר מהמועדפים...' : 'שומר במועדפים... ❤️');
+      
+      const response = await toggleFavoriteOutfit({
+        item_ids: currentItemIds,
+        total_score: currentOutfit.total_score,
+        rationale: currentOutfit.rationale,
+      });
+
+      const favList = await getFavoriteOutfits();
+      setDbFavorites(favList);
+      
+      if (response.status === 'added') {
+        showToast('הלוק נשמר במועדפים! ❤️');
+      } else {
+        showToast('הלוק הוסר מהמועדפים');
+        if (activeTab === 'saved') {
+          const updatedOutfits = favList.map(fav => ({
+            items: fav.items,
+            template_type: fav.items.length === 2 ? 'one_piece' : 'standard',
+            total_score: fav.total_score,
+            edge_score: fav.total_score,
+            relevance_score: fav.total_score,
+            rationale: fav.rationale
+          }));
+          setOutfits(updatedOutfits);
+          if (activeOutfitIndex >= updatedOutfits.length) {
+            setActiveOutfitIndex(Math.max(0, updatedOutfits.length - 1));
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn('handleToggleFavorite failed:', err);
+      showToast('פעולה נכשלה ❌');
     }
-    setFavorites(nextFavs);
   };
 
   const handleLogWearingToday = () => {
@@ -281,13 +435,48 @@ export default function OutfitsScreen() {
     }
   };
 
-  const handleShuffleItemSlot = (category: string, currentItemId: string) => {
-    showToast(`מערבב פריט בקטגוריה: ${category}`);
-    loadRecommendations(prompt.trim() || undefined, requireOuterwear);
+  const handleShuffleItemSlot = async (category: string, currentItemId: string) => {
+    if (!currentOutfit) return;
+    try {
+      setShufflingCategory(category);
+      showToast('מחפש פריט חלופי מתאים בארון... 🔄');
+      const currentItemIds = currentOutfit.items.map(item => item.id);
+      
+      const response = await shuffleOutfitSlot({
+        current_item_ids: currentItemIds,
+        shuffle_category: category,
+        prompt: prompt.trim() || undefined,
+        styling_context: result?.styling_context || null,
+      });
+
+      // Update the active outfit state by replacing ONLY the shuffled item
+      const updatedItems = currentOutfit.items.map(item =>
+        item.id === currentItemId ? response.replacement_item : item
+      );
+
+      // Mutate outfits list with new items list, overall scores, and AI rationale
+      const updatedOutfits = [...outfits];
+      updatedOutfits[activeOutfitIndex] = {
+        ...currentOutfit,
+        items: updatedItems,
+        total_score: response.total_score,
+        edge_score: response.edge_score,
+        relevance_score: response.relevance_score,
+        rationale: response.rationale,
+      };
+
+      setOutfits(updatedOutfits);
+      showToast('הפריט הוחלף בהצלחה! 🔄');
+    } catch (err: any) {
+      console.warn('handleShuffleItemSlot failed:', err);
+      showToast(err.message || 'לא נמצא פריט חלופי מתאים בארון ❌');
+    } finally {
+      setShufflingCategory(null);
+    }
   };
 
   const handleShuffleAll = () => {
-    loadRecommendations(prompt.trim() || undefined, requireOuterwear);
+    loadRecommendations(prompt.trim() || undefined, requireOuterwear, true);
   };
 
   const translateLayer = (layer: string) => {
@@ -324,7 +513,107 @@ export default function OutfitsScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        {!result ? (
+        {/* Tab Segment Selector */}
+        <View style={styles.segmentContainer}>
+          <TouchableOpacity
+            style={[styles.segmentButton, activeTab === 'recommended' && styles.activeSegmentButton]}
+            onPress={() => handleTabChange('recommended')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.segmentText, activeTab === 'recommended' && styles.activeSegmentText]}>
+              התאמת לוקים 🪄
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.segmentButton, activeTab === 'saved' && styles.activeSegmentButton]}
+            onPress={() => handleTabChange('saved')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.segmentText, activeTab === 'saved' && styles.activeSegmentText]}>
+              לוקים שמורים ❤️
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === 'saved' ? (
+          // SAVED OUTFITS GRID SCREEN
+          <ScrollView
+            style={styles.mainScrollView}
+            contentContainerStyle={styles.scrollContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => handleTabChange('saved')} colors={[colors.secondary]} />}
+          >
+            {loading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color={colors.secondary} />
+                <Text style={styles.loadingText}>טוען לוקים שמורים...</Text>
+              </View>
+            ) : outfits.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <View style={styles.emptyIconCircle}>
+                  <Ionicons name="heart-outline" size={48} color={colors.primary} />
+                </View>
+                <Text style={styles.emptyTitle}>אין לוקים שמורים עדיין</Text>
+                <Text style={styles.emptySubtitle}>
+                  לחצי על הלב ❤️ בלוקים המומלצים כדי שמור אותם ישירות לבסיס הנתונים שלך.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.resultsInner}>
+                <View style={styles.titleContainer}>
+                  <Text style={styles.screenTitle}>הלוקים השמורים שלך</Text>
+                  <Text style={styles.screenSubtitle}>שילובי הבגדים ששמרת בבסיס הנתונים</Text>
+                </View>
+
+                {/* Grid container with 2 columns */}
+                <View style={styles.gridContainer}>
+                  {outfits.map((outfit, index) => {
+                    const mappedPercentage = getMappedScorePercentage(outfit.total_score);
+                    return (
+                      <TouchableOpacity
+                        key={index}
+                        style={styles.gridCard}
+                        activeOpacity={0.85}
+                        onPress={() => setSelectedSavedOutfit(outfit)}
+                      >
+                        {/* Mini Collage Grid (2x2) */}
+                        <View style={styles.miniCollage}>
+                          {outfit.items.slice(0, 4).map((item) => (
+                            <Image
+                              key={item.id}
+                              source={{ uri: item.image_url }}
+                              style={[
+                                styles.miniItemImage,
+                                outfit.items.length === 2 && styles.miniItemImageHalf
+                              ]}
+                              resizeMode="cover"
+                            />
+                          ))}
+                        </View>
+
+                        {/* Card Info Overlay */}
+                        <View style={styles.gridCardFooter}>
+                          <Text style={styles.gridScoreLabel}>{mappedPercentage}% התאמה</Text>
+                          
+                          {/* Trash Delete Button */}
+                          <TouchableOpacity
+                            style={styles.gridTrashButton}
+                            activeOpacity={0.7}
+                            onPress={(e) => {
+                              e.stopPropagation(); // prevent modal opening
+                              handleDeleteSavedOutfit(outfit);
+                            }}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                          </TouchableOpacity>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </ScrollView>
+        ) : !result ? (
           // INPUT STYLING FORM SCREEN (Epic 1)
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -647,6 +936,7 @@ export default function OutfitsScreen() {
                           key={idx}
                           onPress={() => setActiveOutfitIndex(idx)}
                           style={[styles.dot, idx === activeOutfitIndex && styles.activeDot]}
+                          hitSlop={{ top: 20, bottom: 20, left: 15, right: 15 }}
                         />
                       ))}
                     </View>
@@ -664,12 +954,13 @@ export default function OutfitsScreen() {
                       items={currentOutfit.items}
                       templateType={currentOutfit.template_type}
                       onShuffleItem={handleShuffleItemSlot}
+                      shufflingCategory={shufflingCategory}
                     />
                   ) : null}
 
                   {/* 3. Action Toolbar */}
                   <OutfitActionToolbar
-                    isFavorite={favorites.has(activeOutfitIndex)}
+                    isFavorite={isCurrentOutfitFavorited()}
                     isWearingToday={wearingTodayIndex === activeOutfitIndex}
                     onShuffleAll={handleShuffleAll}
                     onToggleFavorite={handleToggleFavorite}
@@ -690,6 +981,65 @@ export default function OutfitsScreen() {
             </ScrollView>
           </View>
         )}
+
+        {/* Saved Outfit Detail Modal */}
+        <Modal
+          visible={selectedSavedOutfit !== null}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setSelectedSavedOutfit(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              {/* Modal Header */}
+              <View style={styles.modalHeader}>
+                <TouchableOpacity
+                  style={styles.modalCloseButton}
+                  onPress={() => setSelectedSavedOutfit(null)}
+                >
+                  <Ionicons name="close" size={24} color={colors.textPrimary} />
+                </TouchableOpacity>
+                <Text style={styles.modalTitle}>
+                  {selectedSavedOutfit ? `${getMappedScorePercentage(selectedSavedOutfit.total_score)}% התאמה` : ''}
+                </Text>
+              </View>
+
+              <ScrollView contentContainerStyle={styles.modalScroll}>
+                {selectedSavedOutfit ? (
+                  <>
+                    {/* Full Styling Advice */}
+                    <StylistRationaleCard
+                      rationale={selectedSavedOutfit.rationale}
+                      matchScore={selectedSavedOutfit.total_score}
+                    />
+
+                    {/* Outfit Collage */}
+                    <OutfitCollageCanvas
+                      items={selectedSavedOutfit.items}
+                      templateType={selectedSavedOutfit.template_type}
+                      onShuffleItem={undefined}
+                    />
+
+                    {/* Remove Action Button in Modal */}
+                    <TouchableOpacity
+                      style={[styles.removeFavoriteButton, { marginTop: 24 }]}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        if (selectedSavedOutfit) {
+                          handleDeleteSavedOutfit(selectedSavedOutfit);
+                          setSelectedSavedOutfit(null);
+                        }
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={colors.danger} style={{ marginLeft: 6 }} />
+                      <Text style={styles.removeFavoriteText}>הסר מהמועדפים</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
 
         {/* Toast Notification Popup */}
         {toastText ? (
@@ -1178,5 +1528,154 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
+  },
+  segmentContainer: {
+    flexDirection: 'row-reverse',
+    backgroundColor: 'rgba(124, 62, 237, 0.05)',
+    borderRadius: 12,
+    padding: 4,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 62, 237, 0.1)',
+  },
+  segmentButton: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  activeSegmentButton: {
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  segmentText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  activeSegmentText: {
+    color: '#FFFFFF',
+  },
+  removeFavoriteButton: {
+    backgroundColor: '#FFF5F5',
+    borderColor: 'rgba(239, 68, 68, 0.2)',
+    borderWidth: 1,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 22,
+    width: '100%',
+    marginVertical: 16,
+  },
+  removeFavoriteText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.danger,
+  },
+  gridContainer: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  gridCard: {
+    width: '48%',
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 8,
+    marginBottom: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.02,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  gridCardFooter: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  gridScoreLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  gridTrashButton: {
+    padding: 6,
+    backgroundColor: '#FFF5F5',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.1)',
+  },
+  miniCollage: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#F9FAFB',
+    gap: 2,
+    padding: 2,
+    justifyContent: 'center',
+    alignContent: 'center',
+  },
+  miniItemImage: {
+    width: '48%',
+    height: '48%',
+    borderRadius: 6,
+    backgroundColor: '#FFFFFF',
+  },
+  miniItemImageHalf: {
+    width: '100%',
+    height: '48%',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '90%',
+    paddingBottom: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  modalCloseButton: {
+    padding: 4,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  modalScroll: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
 });

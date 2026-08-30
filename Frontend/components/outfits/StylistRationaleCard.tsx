@@ -14,7 +14,22 @@ export const StylistRationaleCard: React.FC<StylistRationaleCardProps> = ({
   matchScore,
   styleName = 'לוק מומלץ',
 }) => {
-  const percentage = Math.round(matchScore * 100);
+  // Non-linear mapping to scale mathematical probability scores (0.35 to 0.8)
+  // smoothly into intuitive user-friendly percentage grades (55% to 99%)
+  const getScaledPercentage = (score: number): number => {
+    if (score >= 0.70) {
+      return Math.min(99, 90 + (score - 0.70) * 30);
+    }
+    if (score >= 0.50) {
+      return 75 + (score - 0.50) * 75;
+    }
+    if (score >= 0.35) {
+      return 55 + (score - 0.35) * 133.3;
+    }
+    return Math.max(10, Math.round(score * 157));
+  };
+
+  const percentage = Math.round(getScaledPercentage(matchScore));
 
   return (
     <View style={styles.cardContainer}>

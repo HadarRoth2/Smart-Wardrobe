@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     text,
     func,
+    Float,
 )
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.orm import relationship
@@ -144,3 +145,50 @@ class ClothingItem(Base):
 
     def __repr__(self) -> str:
         return f"<ClothingItem(id={self.id}, name='{self.name}', category='{self.category}')>"
+
+
+class FavoriteOutfit(Base):
+    """
+    SQLAlchemy model representing a persistent favorite outfit saved by a user.
+    """
+    __tablename__ = "favorite_outfits"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=text("gen_random_uuid()"),
+        nullable=False,
+    )
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # List of clothing item UUID strings forming the outfit clique
+    item_ids = Column(
+        ARRAY(String),
+        nullable=False,
+        default=list,
+        server_default=text("'{}'::text[]"),
+    )
+    total_score = Column(
+        Float,
+        nullable=False,
+        default=0.0,
+    )
+    rationale = Column(
+        Text,
+        nullable=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user = relationship("User")
+
+    def __repr__(self) -> str:
+        return f"<FavoriteOutfit(id={self.id}, user_id={self.user_id}, items={self.item_ids})>"
