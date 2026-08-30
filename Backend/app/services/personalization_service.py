@@ -1,6 +1,6 @@
 """
-Adaptive Personalization Service - Incremental EMA Style Centroid Updates.
-Implements category cluster centroid tracking and interaction feedback processing.
+Adaptive Personalization Service - Incremental EMA Style Centroid Updates & Negative Penalties.
+Implements category cluster centroid tracking, positive feedback learning, and negative feature subtraction.
 """
 
 import logging
@@ -34,7 +34,10 @@ def l2_normalize(vector: Union[List[float], np.ndarray]) -> np.ndarray:
 class PersonalizationService:
     """
     Engine for incremental online learning of user style preference profiles.
-    Uses Exponential Moving Average (EMA) updates on 512-dimensional CLIP embeddings.
+    Supports:
+    - Positive reinforcement (EMA centroid shifting)
+    - Negative feature penalty (Dislike / Swap-Out vector subtraction)
+    - Context-aware category isolation
     """
 
     @staticmethod
@@ -42,9 +45,9 @@ class PersonalizationService:
         return uid if isinstance(uid, UUID) else UUID(str(uid))
 
     @staticmethod
-    def _normalize_category(category: Optional[str]) -> str:
+    def _normalize_category(category: Optional[str]) -> Optional[str]:
         if not category or not category.strip():
-            return "general"
+            return None
         return category.strip().lower()
 
     async def update_user_style_centroid(
@@ -67,7 +70,7 @@ class PersonalizationService:
             using the normalized input embedding with interaction_count = 1.
         """
         user_uuid = self._ensure_uuid(user_id)
-        norm_category = self._normalize_category(style_category)
+        norm_category = self._normalize_category(style_category) or "general"
         v_interaction = l2_normalize(item_embedding)
 
         # 1. Check for existing category style profile
@@ -123,6 +126,82 @@ class PersonalizationService:
         await db.refresh(profile)
         return profile
 
+    async def apply_negative_feedback(
+        self,
+        db: AsyncSession,
+        user_id: Union[str, UUID],
+        disliked_embedding: Union[List[float], np.ndarray],
+        style_category: Optional[str] = None,
+        beta: float = 0.10,
+    ) -> Optional[UserStyleProfile]:
+        """
+        Applies a negative feedback penalty by subtracting disliked feature components
+        from the targeted style centroid:
+            v_new = v_old - beta * v_disliked
+            v_new_norm = v_new / ||v_new||_2
+
+        Category Resolution:
+            - If style_category is explicitly specified, penalizes that specific category cluster.
+            - If style_category is None, dynamically finds the user's nearest active centroid
+              using maximum Cosine Similarity.
+            - Cold Start Protection: If no prior profile exists for the resolved category,
+              returns None without creating a negative-only cluster.
+        """
+        user_uuid = self._ensure_uuid(user_id)
+        v_disliked = l2_normalize(disliked_embedding)
+        norm_category = self._normalize_category(style_category)
+
+        target_profile: Optional[UserStyleProfile] = None
+
+        if norm_category is not None:
+            # Explicit category provided
+            target_profile = await self.get_user_style_profile(db=db, user_id=user_uuid, style_category=norm_category)
+        else:
+            # Dynamic resolution: find nearest active centroid cluster
+            all_profiles = await self.get_all_user_style_profiles(db=db, user_id=user_uuid)
+            valid_profiles = [p for p in all_profiles if p.centroid_embedding is not None and len(p.centroid_embedding) > 0]
+
+            if not valid_profiles:
+                logger.info(
+                    f"PersonalizationService: Cold start negative feedback for user '{user_uuid}'. "
+                    f"No active centroids exist to penalize."
+                )
+                return None
+
+            best_sim = -1e9
+            for p in valid_profiles:
+                v_centroid = np.asarray(p.centroid_embedding, dtype=np.float32)
+                # Centroids and v_disliked are L2 unit vectors; dot product equals cosine similarity
+                sim = float(np.dot(v_disliked, v_centroid))
+                if sim > best_sim:
+                    best_sim = sim
+                    target_profile = p
+
+        # Cold Start check
+        if target_profile is None or target_profile.centroid_embedding is None:
+            logger.info(
+                f"PersonalizationService: Target profile '{norm_category}' has no prior centroid. "
+                f"Negative penalty skipped for user '{user_uuid}'."
+            )
+            return None
+
+        # Apply Vector Subtraction: v_new = v_old - beta * v_disliked
+        v_old = np.asarray(target_profile.centroid_embedding, dtype=np.float32)
+        v_new = v_old - (beta * v_disliked)
+        v_new_norm = l2_normalize(v_new)
+
+        target_profile.centroid_embedding = v_new_norm.tolist()
+        target_profile.last_updated_at = datetime.now(timezone.utc)
+
+        await db.commit()
+        await db.refresh(target_profile)
+
+        logger.info(
+            f"PersonalizationService: Subtracted negative features (beta={beta}) from category "
+            f"'{target_profile.style_category}' for user '{user_uuid}'."
+        )
+        return target_profile
+
     async def process_outfit_interaction(
         self,
         db: AsyncSession,
@@ -134,11 +213,12 @@ class PersonalizationService:
         outfit_item_embeddings: Optional[List[List[float]]] = None,
         item_embedding: Optional[List[float]] = None,
         alpha: float = 0.85,
+        beta: float = 0.10,
     ) -> InteractionHistory:
         """
         Logs user feedback into interaction_history and updates the user's taste centroid.
-        For positive feedback ('like', 'save', 'wear', 'swap_in'):
-        - Computes outfit mean vector or uses item vector to update style profile.
+        - Positive feedback ('like', 'save', 'wear', 'swap_in') -> EMA centroid shift
+        - Negative feedback ('dislike', 'swap_out') -> Negative feature subtraction
         """
         user_uuid = self._ensure_uuid(user_id)
         outfit_uuid = self._ensure_uuid(outfit_id) if outfit_id else None
@@ -165,20 +245,35 @@ class PersonalizationService:
             if clothing_item and clothing_item.embedding is not None:
                 target_embedding = l2_normalize(clothing_item.embedding).tolist()
 
-        # 2. Update category style centroid on positive feedback signals
+        # 2. Route feedback to positive or negative algorithm
         positive_interactions = {"like", "save", "wear", "swap_in"}
+        negative_interactions = {"dislike", "swap_out"}
+
         if clean_interaction_type in positive_interactions and target_embedding is not None:
             try:
                 await self.update_user_style_centroid(
                     db=db,
                     user_id=user_uuid,
-                    style_category=norm_category,
+                    style_category=norm_category or "general",
                     item_embedding=target_embedding,
                     alpha=alpha,
                 )
             except Exception as e:
                 logger.warning(
-                    f"Failed to update style centroid on interaction '{clean_interaction_type}': {str(e)}"
+                    f"Failed to update style centroid on positive interaction '{clean_interaction_type}': {str(e)}"
+                )
+        elif clean_interaction_type in negative_interactions and target_embedding is not None:
+            try:
+                await self.apply_negative_feedback(
+                    db=db,
+                    user_id=user_uuid,
+                    disliked_embedding=target_embedding,
+                    style_category=norm_category,
+                    beta=beta,
+                )
+            except Exception as e:
+                logger.warning(
+                    f"Failed to apply negative feedback penalty on interaction '{clean_interaction_type}': {str(e)}"
                 )
 
         # 3. Create persistent interaction history entry
@@ -187,7 +282,7 @@ class PersonalizationService:
             outfit_id=outfit_uuid,
             clothing_item_id=item_uuid,
             interaction_type=clean_interaction_type,
-            style_category=norm_category if norm_category != "general" else style_category,
+            style_category=norm_category,
             item_embedding=target_embedding,
             created_at=datetime.now(timezone.utc),
         )
@@ -207,7 +302,7 @@ class PersonalizationService:
         Fetches the user's style profile for a given category.
         """
         user_uuid = self._ensure_uuid(user_id)
-        norm_category = self._normalize_category(style_category)
+        norm_category = self._normalize_category(style_category) or "general"
 
         stmt = select(UserStyleProfile).where(
             UserStyleProfile.user_id == user_uuid,

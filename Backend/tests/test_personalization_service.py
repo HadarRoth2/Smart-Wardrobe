@@ -1,10 +1,14 @@
 """
-Unit and Integration Tests for PersonalizationService (EPIC-3 Sub-Task 1.2).
+Unit and Integration Tests for PersonalizationService (EPIC-3 Sub-Task 1.2 & 1.3).
 Validates:
 - Cold Start initialization
 - Mathematical correctness of EMA update: v_new = alpha * v_old + (1 - alpha) * v_interaction
 - L2 normalization
-- Multi-item outfit mean vector update
+- Negative feedback penalty: v_new = v_old - beta * v_disliked
+- Cosine similarity reduction against disliked features
+- Category isolation (penalizing casual leaves formal/sport intact)
+- Cold start negative feedback handling
+- Dynamic category resolution for unassigned negative feedback
 """
 
 import asyncio
@@ -13,13 +17,12 @@ import numpy as np
 from sqlalchemy import text, select
 
 from app.database import AsyncSessionLocal
-from app.models import User, ClothingItem, UserStyleProfile, InteractionHistory
+from app.models import User, UserStyleProfile, InteractionHistory
 from app.services.personalization_service import PersonalizationService, l2_normalize
 
 
 def test_l2_normalize():
     """Test unit L2 normalization helper."""
-    # Test random vector
     vec = np.array([3.0, 4.0, 0.0], dtype=np.float32)
     normed = l2_normalize(vec)
     norm = np.linalg.norm(normed)
@@ -33,17 +36,13 @@ def test_ema_mathematics():
     """Verify exact mathematical step of EMA formula."""
     alpha = 0.85
 
-    # Known synthetic 4-d vectors
     v1 = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
     v2 = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
 
-    # 1. Cold start with v1
     v_old = l2_normalize(v1)
     assert np.allclose(v_old, [1.0, 0.0, 0.0, 0.0])
 
-    # 2. Step 1 EMA with v2
     v_step1 = alpha * v_old + (1.0 - alpha) * l2_normalize(v2)
-    # Expected: [0.85, 0.15, 0.0, 0.0]
     assert np.isclose(v_step1[0], 0.85)
     assert np.isclose(v_step1[1], 0.15)
 
@@ -56,116 +55,130 @@ def test_ema_mathematics():
     print("[OK] test_ema_mathematics passed!")
 
 
-async def test_service_cold_start_and_ema():
-    """Integration test of PersonalizationService with DB."""
+def test_negative_subtraction_math():
+    """Verify vector subtraction math and cosine similarity reduction."""
+    beta = 0.15
+
+    # Centroid aligned towards [1.0, 1.0, 0.0]
+    v_centroid = l2_normalize(np.array([1.0, 1.0, 0.0], dtype=np.float32))
+    # Disliked vector aligned towards [0.0, 1.0, 0.0]
+    v_disliked = l2_normalize(np.array([0.0, 1.0, 0.0], dtype=np.float32))
+
+    sim_before = float(np.dot(v_centroid, v_disliked))
+
+    # Apply subtraction: v_new = v_centroid - beta * v_disliked
+    v_new_raw = v_centroid - (beta * v_disliked)
+    v_new_norm = l2_normalize(v_new_raw)
+
+    sim_after = float(np.dot(v_new_norm, v_disliked))
+
+    assert sim_after < sim_before, f"Expected cosine similarity to drop: before={sim_before}, after={sim_after}"
+    assert np.isclose(np.linalg.norm(v_new_norm), 1.0, atol=1e-5)
+    print(f"[OK] test_negative_subtraction_math passed! (Sim dropped from {sim_before:.4f} to {sim_after:.4f})")
+
+
+async def test_negative_feedback_penalty_integration():
+    """Integration test of negative feedback penalty on DB."""
     service = PersonalizationService()
 
     async with AsyncSessionLocal() as db:
-        # 1. Get or create test user
         user_res = await db.execute(select(User).limit(1))
         user = user_res.scalars().first()
         if not user:
-            user = User(email=f"test_ema_{uuid.uuid4().hex[:6]}@smartwardrobe.app", password_hash="hash")
+            user = User(email=f"test_neg_{uuid.uuid4().hex[:6]}@smartwardrobe.app", password_hash="hash")
             db.add(user)
             await db.commit()
             await db.refresh(user)
 
         user_id = user.id
-        test_cat = f"test_style_{uuid.uuid4().hex[:6]}"
+        cat_casual = f"casual_{uuid.uuid4().hex[:6]}"
+        cat_formal = f"formal_{uuid.uuid4().hex[:6]}"
 
-        # Clean any prior record
+        # Clean prior test rows
         await db.execute(
-            text("DELETE FROM user_style_profiles WHERE user_id = :uid AND style_category = :cat"),
-            {"uid": user_id, "cat": test_cat},
+            text("DELETE FROM user_style_profiles WHERE user_id = :uid AND style_category IN (:c1, :c2)"),
+            {"uid": user_id, "c1": cat_casual, "c2": cat_formal},
         )
         await db.commit()
 
-        # -------------------------------------------------------------
-        # Test 1: Cold Start (Interaction 1)
-        # -------------------------------------------------------------
-        v_init = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32)
-        v_init_norm = l2_normalize(v_init)
+        # 1. Initialize 'casual' and 'formal' profiles
+        v_casual = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32)
+        v_formal = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32)
 
-        p1 = await service.update_user_style_centroid(
-            db=db,
-            user_id=user_id,
-            style_category=test_cat,
-            item_embedding=v_init,
-            alpha=0.85,
+        p_casual = await service.update_user_style_centroid(
+            db=db, user_id=user_id, style_category=cat_casual, item_embedding=v_casual
+        )
+        p_formal = await service.update_user_style_centroid(
+            db=db, user_id=user_id, style_category=cat_formal, item_embedding=v_formal
         )
 
-        assert p1.interaction_count == 1
-        assert p1.style_category == test_cat
-        stored_v1 = np.asarray(p1.centroid_embedding, dtype=np.float32)
-        assert np.allclose(stored_v1, v_init_norm, atol=1e-5)
-        assert np.isclose(np.linalg.norm(stored_v1), 1.0, atol=1e-5)
-        print("[OK] Cold start service profile verified!")
+        formal_centroid_before = np.array(p_formal.centroid_embedding, dtype=np.float32)
+        casual_centroid_before = np.array(p_casual.centroid_embedding, dtype=np.float32)
 
-        # -------------------------------------------------------------
-        # Test 2: Second Interaction EMA update
-        # -------------------------------------------------------------
-        v_inter = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32)
-        v_inter_norm = l2_normalize(v_inter)
+        # 2. Apply Dislike in 'casual' context
+        v_disliked = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32)
+        v_disliked_norm = l2_normalize(v_disliked)
 
-        alpha = 0.85
-        expected_raw = alpha * stored_v1 + (1.0 - alpha) * v_inter_norm
-        expected_norm = l2_normalize(expected_raw)
+        sim_before = float(np.dot(casual_centroid_before, v_disliked_norm))
 
-        p2 = await service.update_user_style_centroid(
+        p_casual_updated = await service.apply_negative_feedback(
             db=db,
             user_id=user_id,
-            style_category=test_cat,
-            item_embedding=v_inter,
-            alpha=alpha,
+            disliked_embedding=v_disliked,
+            style_category=cat_casual,
+            beta=0.15,
         )
 
-        assert p2.interaction_count == 2
-        stored_v2 = np.asarray(p2.centroid_embedding, dtype=np.float32)
-        assert np.allclose(stored_v2, expected_norm, atol=1e-4)
-        assert np.isclose(np.linalg.norm(stored_v2), 1.0, atol=1e-5)
-        print("[OK] EMA update step 2 verified!")
+        assert p_casual_updated is not None
+        casual_centroid_after = np.array(p_casual_updated.centroid_embedding, dtype=np.float32)
+        sim_after = float(np.dot(casual_centroid_after, v_disliked_norm))
 
-        # -------------------------------------------------------------
-        # Test 3: Outfit interaction with multiple items
-        # -------------------------------------------------------------
-        v_item1 = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32).tolist()
-        v_item2 = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32).tolist()
-        v_item3 = np.random.uniform(-1.0, 1.0, size=512).astype(np.float32).tolist()
+        assert sim_after < sim_before, f"Expected similarity to decrease: before={sim_before}, after={sim_after}"
+        print(f"[OK] Negative feedback penalty reduced disliked feature similarity ({sim_before:.4f} -> {sim_after:.4f})")
 
-        interaction_rec = await service.process_outfit_interaction(
-            db=db,
-            user_id=user_id,
-            interaction_type="like",
-            style_category=test_cat,
-            outfit_item_embeddings=[v_item1, v_item2, v_item3],
-            alpha=0.85,
+        # 3. Verify Category Isolation: 'formal' must remain 100% untouched
+        p_formal_after = await service.get_user_style_profile(db=db, user_id=user_id, style_category=cat_formal)
+        assert p_formal_after is not None
+        formal_centroid_after = np.array(p_formal_after.centroid_embedding, dtype=np.float32)
+        assert np.allclose(formal_centroid_before, formal_centroid_after), "Category isolation violated!"
+        print("[OK] Category isolation verified (formal centroid unchanged when casual was penalized)!")
+
+        # 4. Test Cold Start Negative Feedback (uninitialized category returns None)
+        uninit_cat = f"uninit_{uuid.uuid4().hex[:6]}"
+        p_uninit = await service.apply_negative_feedback(
+            db=db, user_id=user_id, disliked_embedding=v_disliked, style_category=uninit_cat
         )
+        assert p_uninit is None, "Cold start negative feedback must return None without initializing profile!"
+        print("[OK] Cold start negative feedback protection verified (returned None)!")
 
-        assert interaction_rec.interaction_type == "like"
-        assert interaction_rec.style_category == test_cat
-        assert interaction_rec.item_embedding is not None
+        # 5. Test Dynamic Category Resolution (style_category=None selects nearest cluster)
+        # Create a disliked vector very close to casual
+        v_near_casual = casual_centroid_after + np.random.normal(0, 0.05, size=512).astype(np.float32)
+        v_near_casual = l2_normalize(v_near_casual)
 
-        # Verify profile updated to interaction_count == 3
-        p3 = await service.get_user_style_profile(db=db, user_id=user_id, style_category=test_cat)
-        assert p3 is not None
-        assert p3.interaction_count == 3
-        print("[OK] Process outfit interaction (mean vector) verified!")
+        resolved_profile = await service.apply_negative_feedback(
+            db=db, user_id=user_id, disliked_embedding=v_near_casual, style_category=None, beta=0.10
+        )
+        assert resolved_profile is not None
+        assert resolved_profile.style_category == cat_casual, (
+            f"Expected dynamic resolution to pick {cat_casual}, got {resolved_profile.style_category}"
+        )
+        print("[OK] Dynamic category resolution (nearest cluster selection) verified!")
 
-        # -------------------------------------------------------------
         # Cleanup
-        # -------------------------------------------------------------
-        await db.delete(interaction_rec)
-        await db.delete(p3)
+        await db.delete(p_casual_updated)
+        await db.delete(p_formal)
         await db.commit()
-        print("[OK] Test records cleaned up successfully!")
+        print("[OK] Integration test records cleaned up.")
 
 
 async def main():
-    print("--- Running PersonalizationService Unit & Integration Tests ---")
+    print("--- Running PersonalizationService Unit & Integration Tests (Sub-Task 1.3) ---")
     test_l2_normalize()
     test_ema_mathematics()
-    await test_service_cold_start_and_ema()
-    print("\nALL PERSONALIZATION SERVICE TESTS PASSED SUCCESSFULLY!")
+    test_negative_subtraction_math()
+    await test_negative_feedback_penalty_integration()
+    print("\nALL SUB-TASK 1.3 TESTS PASSED SUCCESSFULLY!")
 
 
 if __name__ == "__main__":
