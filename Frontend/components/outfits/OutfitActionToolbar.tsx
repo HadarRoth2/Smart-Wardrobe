@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
@@ -7,6 +7,7 @@ import { colors } from '@/constants/colors';
 interface OutfitActionToolbarProps {
   isFavorite?: boolean;
   isWearingToday?: boolean;
+  isLoggingWear?: boolean;
   onShuffleAll?: () => void;
   onToggleFavorite?: () => void;
   onLogWearingToday?: () => void;
@@ -15,6 +16,7 @@ interface OutfitActionToolbarProps {
 export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   isFavorite = false,
   isWearingToday = false,
+  isLoggingWear = false,
   onShuffleAll,
   onToggleFavorite,
   onLogWearingToday,
@@ -29,6 +31,7 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   };
 
   const handleWearingTodayPress = () => {
+    if (isWearingToday || isLoggingWear) return;
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -76,19 +79,30 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
 
       {/* 3. Primary "Wearing Today" Action Button */}
       <TouchableOpacity
-        style={[styles.primaryActionButton, isWearingToday && styles.activeWearingButton]}
+        style={[
+          styles.primaryActionButton,
+          isWearingToday && styles.activeWearingButton,
+          isLoggingWear && styles.disabledWearingButton,
+        ]}
         activeOpacity={0.8}
+        disabled={isWearingToday || isLoggingWear}
         onPress={handleWearingTodayPress}
       >
-        <Ionicons
-          name={isWearingToday ? 'checkmark-circle' : 'shirt'}
-          size={18}
-          color="#FFFFFF"
-          style={styles.primaryIcon}
-        />
-        <Text style={styles.primaryActionText}>
-          {isWearingToday ? 'לובש היום!' : 'לובש היום'}
-        </Text>
+        {isLoggingWear ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <>
+            <Ionicons
+              name={isWearingToday ? 'checkmark-circle' : 'shirt'}
+              size={18}
+              color="#FFFFFF"
+              style={styles.primaryIcon}
+            />
+            <Text style={styles.primaryActionText}>
+              {isWearingToday ? 'נלבש היום ✓' : 'לבשתי היום'}
+            </Text>
+          </>
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -101,7 +115,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     marginHorizontal: 16,
-    marginBottom: 24,
+    marginTop: 14,
+    marginBottom: 16,
   },
   secondaryActionButton: {
     flex: 1,
@@ -152,6 +167,9 @@ const styles = StyleSheet.create({
   activeWearingButton: {
     backgroundColor: colors.success,
     shadowColor: colors.success,
+  },
+  disabledWearingButton: {
+    opacity: 0.7,
   },
   primaryIcon: {
     marginLeft: 2,

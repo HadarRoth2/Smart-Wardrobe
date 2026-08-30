@@ -171,7 +171,7 @@ export default function RegisterScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     keyboardType="email-address"
-                    disabled={isLoading}
+                    editable={!isLoading}
                   />
                 </View>
                 {emailError && <Text style={styles.errorText}>{emailError}</Text>}
@@ -190,7 +190,7 @@ export default function RegisterScreen() {
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
-                    disabled={isLoading}
+                    editable={!isLoading}
                   />
                   <TouchableOpacity
                     style={styles.eyeButton}
@@ -236,7 +236,7 @@ export default function RegisterScreen() {
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showConfirmPassword}
                     autoCapitalize="none"
-                    disabled={isLoading}
+                    editable={!isLoading}
                   />
                   <TouchableOpacity
                     style={styles.eyeButton}

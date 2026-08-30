@@ -24,6 +24,7 @@ import {
   updateClothingItem,
   deleteClothingItem,
 } from '@/services/clothesApi';
+import { logSingleItemWear } from '@/services/personalizationApi';
 
 const CATEGORIES = [
   'All',
@@ -43,6 +44,8 @@ export default function ClosetScreen() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
+  const [loggedWearIds, setLoggedWearIds] = useState<Set<string>>(new Set());
+  const [loggingWearId, setLoggingWearId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
@@ -178,6 +181,34 @@ export default function ClosetScreen() {
   };
 
   /**
+   * Log wear event for single garment
+   */
+  const handleLogItemWear = async (item: ClothingItem) => {
+    if (loggingWearId === item.id || loggedWearIds.has(item.id)) return;
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    setLoggingWearId(item.id);
+    try {
+      await logSingleItemWear(item.id);
+      setLoggedWearIds((prev) => new Set(prev).add(item.id));
+      triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+      if (Platform.OS === 'web') {
+        window.alert(`"${item.name}" נרשם כנלבש היום ✓`);
+      } else {
+        Alert.alert('נלבש היום ✓', `"${item.name}" נרשם בלוג הלבישות היומי שלך בהצלחה.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'רישום הלבישה נכשל';
+      if (Platform.OS === 'web') {
+        window.alert(`שגיאה: ${msg}`);
+      } else {
+        Alert.alert('שגיאה ברישום', msg);
+      }
+    } finally {
+      setLoggingWearId(null);
+    }
+  };
+
+  /**
    * Render single clothing item card
    */
   const renderClothingCard = ({ item }: { item: ClothingItem }) => {
@@ -235,33 +266,66 @@ export default function ClosetScreen() {
             ) : null}
           </View>
 
-          {/* Status Toggle Pill Button */}
-          <TouchableOpacity
-            style={[
-              styles.statusToggle,
-              item.is_in_closet ? styles.statusInCloset : styles.statusLaundry,
-              isUpdating && { opacity: 0.8 },
-            ]}
-            onPress={() => handleToggleClosetStatus(item)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={item.is_in_closet ? 'checkmark-circle' : 'refresh-circle'}
-              size={15}
-              color={item.is_in_closet ? colors.success : colors.warning}
-              style={styles.statusIcon}
-            />
-            <Text
+          <View style={styles.cardActionsRow}>
+            {/* Status Toggle Pill Button */}
+            <TouchableOpacity
               style={[
-                styles.statusToggleText,
-                item.is_in_closet
-                  ? styles.statusTextInCloset
-                  : styles.statusTextLaundry,
+                styles.statusToggle,
+                item.is_in_closet ? styles.statusInCloset : styles.statusLaundry,
+                isUpdating && { opacity: 0.8 },
               ]}
+              onPress={() => handleToggleClosetStatus(item)}
+              activeOpacity={0.7}
             >
-              {item.is_in_closet ? 'בארון' : 'בכביסה'}
-            </Text>
-          </TouchableOpacity>
+              <Ionicons
+                name={item.is_in_closet ? 'checkmark-circle' : 'refresh-circle'}
+                size={14}
+                color={item.is_in_closet ? colors.success : colors.warning}
+                style={styles.statusIcon}
+              />
+              <Text
+                style={[
+                  styles.statusToggleText,
+                  item.is_in_closet
+                    ? styles.statusTextInCloset
+                    : styles.statusTextLaundry,
+                ]}
+              >
+                {item.is_in_closet ? 'בארון' : 'בכביסה'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Log Wear Today Button */}
+            <TouchableOpacity
+              style={[
+                styles.wearTodayButton,
+                loggedWearIds.has(item.id) && styles.wearTodayButtonActive,
+              ]}
+              onPress={() => handleLogItemWear(item)}
+              disabled={loggedWearIds.has(item.id) || loggingWearId === item.id}
+              activeOpacity={0.75}
+            >
+              {loggingWearId === item.id ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons
+                    name={loggedWearIds.has(item.id) ? 'checkmark-circle' : 'shirt'}
+                    size={12}
+                    color={loggedWearIds.has(item.id) ? '#FFFFFF' : colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.wearTodayButtonText,
+                      loggedWearIds.has(item.id) && styles.wearTodayButtonTextActive,
+                    ]}
+                  >
+                    {loggedWearIds.has(item.id) ? 'נלבש' : 'לבשתי'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
@@ -602,12 +666,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: colors.textSecondary,
   },
+  cardActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   statusToggle: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     borderRadius: 8,
     borderWidth: 1,
   },
@@ -620,10 +690,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(245, 158, 11, 0.3)',
   },
   statusIcon: {
-    marginRight: 5,
+    marginRight: 4,
   },
   statusToggleText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
   },
   statusTextInCloset: {
@@ -631,6 +701,31 @@ const styles = StyleSheet.create({
   },
   statusTextLaundry: {
     color: colors.warning,
+  },
+  wearTodayButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 62, 237, 0.3)',
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    gap: 3,
+  },
+  wearTodayButtonActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  wearTodayButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  wearTodayButtonTextActive: {
+    color: '#FFFFFF',
   },
   loadingContainer: {
     flex: 1,

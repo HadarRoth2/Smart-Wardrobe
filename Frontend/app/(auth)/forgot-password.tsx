@@ -110,7 +110,7 @@ export default function ForgotPasswordScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     keyboardType="email-address"
-                    disabled={isLoading || linkSent}
+                    editable={!isLoading && !linkSent}
                   />
                 </View>
                 {emailError && <Text style={styles.errorText}>{emailError}</Text>}
