@@ -499,6 +499,9 @@ class PersonalizationService:
             )
         except Exception as e:
             logger.warning(f"Failed to record wear interaction feedback: {str(e)}")
+            await db.rollback()
+            for log in created_logs:
+                db.add(log)
 
         await db.commit()
         for log in created_logs:

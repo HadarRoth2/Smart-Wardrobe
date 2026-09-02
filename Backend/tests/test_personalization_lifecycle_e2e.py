@@ -1,7 +1,7 @@
 """
-EPIC-3 Master End-to-End Integration Suite: Adaptive Personalization & Dynamic Variety Engine (Sub-Task 3.4)
+End-to-End Personalization Lifecycle Integration Test Suite
 
-Validates the complete lifecycle:
+Validates the complete personalization & dynamic variety lifecycle:
 - Phase 1: Cold-Start State (Zero profile, w_style=0.0 fallback).
 - Phase 2: Positive Learning Loop (Like interactions, Wear Logging, EMA centroid evolution).
 - Phase 3: Negative Feedback & Drift Correction (Dislike / Swap Out feature subtraction).
@@ -35,9 +35,9 @@ def generate_test_token(user_id: str) -> str:
     return jwt.encode(payload, SUPABASE_JWT_SECRET, algorithm="HS256")
 
 
-async def run_epic3_master_lifecycle_test():
+async def run_personalization_lifecycle_test():
     print("=" * 80)
-    print("EPIC-3 MASTER E2E LIFECYCLE TEST: PERSONALIZATION & DYNAMIC VARIETY ENGINE")
+    print("END-TO-END PERSONALIZATION LIFECYCLE & DYNAMIC VARIETY ENGINE TEST")
     print("=" * 80)
 
     test_user_id = uuid.uuid4()
@@ -278,13 +278,6 @@ async def run_epic3_master_lifecycle_test():
         # ---------------------------------------------------------------------
         print("\n--- PHASE 4: Recency Decay Verification ---")
 
-        # Query recency penalties directly through service helper
-        test_items = [item_top_casual.id, item_bottom_casual.id, item_top_backup.id]
-        
-        async with AsyncSessionLocal() as session:
-            # PersonalizationService uses greenlet/sync connection in FastAPI session
-            pass
-
         # Verify through recent wear logs endpoint
         res_wear_check = await client.get("/api/personalization/wear-logs?limit=5", headers=headers)
         assert res_wear_check.status_code == 200
@@ -312,7 +305,6 @@ async def run_epic3_master_lifecycle_test():
 
         # Verify metadata and stochastic properties
         for i, outfit in enumerate(rec_warm_data["outfits"]):
-            outfit_item_ids = {it["id"] for it in outfit["items"]}
             print(f"      Outfit {i+1}: Score={outfit.get('total_score', 'N/A')}, Prob={outfit.get('selection_probability', 'N/A')}")
             assert "items" in outfit
             assert len(outfit["items"]) >= 2
@@ -334,9 +326,9 @@ async def run_epic3_master_lifecycle_test():
         print("[6.1] [PASS] Test user, wear logs, interactions, and clothing items cleaned up.")
 
     print("\n" + "=" * 80)
-    print("ALL 6 PHASES OF EPIC-3 MASTER E2E LIFECYCLE TEST PASSED WITH 0 ERRORS!")
+    print("ALL 6 PHASES OF PERSONALIZATION LIFECYCLE E2E TEST PASSED WITH 0 ERRORS!")
     print("=" * 80)
 
 
 if __name__ == "__main__":
-    asyncio.run(run_epic3_master_lifecycle_test())
+    asyncio.run(run_personalization_lifecycle_test())
