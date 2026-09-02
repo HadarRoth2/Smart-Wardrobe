@@ -137,16 +137,32 @@ class WardrobeGraphBuilder:
 
                 list_b = items_by_cat[cat_b]
 
-                # Matrix dot product for all pairs between list_a and list_b
-                has_vecs_a = all("_unit_vec" in it for it in list_a)
-                has_vecs_b = all("_unit_vec" in it for it in list_b)
+                # Vectorized batch prediction for all pairs between list_a and list_b
+                has_vecs_a = all("_np_embedding" in it for it in list_a)
+                has_vecs_b = all("_np_embedding" in it for it in list_b)
 
+                sim_mat = None
                 if has_vecs_a and has_vecs_b:
-                    mat_a = np.vstack([it["_unit_vec"] for it in list_a])
-                    mat_b = np.vstack([it["_unit_vec"] for it in list_b])
-                    sim_mat = (np.clip(np.matmul(mat_a, mat_b.T), -1.0, 1.0) + 1.0) / 2.0
-                else:
-                    sim_mat = None
+                    try:
+                        from app.ml.compatibility_model import get_compatibility_manager
+                        mat_a = np.vstack([it["_np_embedding"] for it in list_a])
+                        mat_b = np.vstack([it["_np_embedding"] for it in list_b])
+
+                        batch_a = np.repeat(mat_a, len(list_b), axis=0)
+                        batch_b = np.tile(mat_b, (len(list_a), 1))
+
+                        scores = get_compatibility_manager().predict_batch(batch_a, batch_b)
+                        sim_mat = scores.reshape((len(list_a), len(list_b)))
+                    except Exception:
+                        pass
+
+                if sim_mat is None:
+                    has_units_a = all("_unit_vec" in it for it in list_a)
+                    has_units_b = all("_unit_vec" in it for it in list_b)
+                    if has_units_a and has_units_b:
+                        mat_a = np.vstack([it["_unit_vec"] for it in list_a])
+                        mat_b = np.vstack([it["_unit_vec"] for it in list_b])
+                        sim_mat = (np.clip(np.matmul(mat_a, mat_b.T), -1.0, 1.0) + 1.0) / 2.0
 
                 for idx_a, item_a in enumerate(list_a):
                     color_a = item_a.get("color_hex", "")
@@ -174,7 +190,7 @@ class WardrobeGraphBuilder:
                         else:
                             s_pattern = 0.95
 
-                        weight = round(0.50 * s_semantic + 0.30 * s_color + 0.20 * s_pattern, 4)
+                        weight = round(0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern, 4)
                         weight = min(1.0, max(0.0, weight))
 
                         if weight >= min_threshold:

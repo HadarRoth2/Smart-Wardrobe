@@ -22,15 +22,20 @@ async def lifespan(app: FastAPI):
     try:
         import logging
         from app.services.ai_service import get_clip_model
+        from app.ml.compatibility_model import get_compatibility_model
         import asyncio
         startup_logger = logging.getLogger("app.main")
         startup_logger.info("[STARTUP] Preloading CLIP model 'clip-ViT-B-32'...")
         await asyncio.to_thread(get_clip_model)
         startup_logger.info("[STARTUP] CLIP model preloaded successfully.")
+
+        startup_logger.info("[STARTUP] Preloading Compatibility Scorer model...")
+        await asyncio.to_thread(get_compatibility_model)
+        startup_logger.info("[STARTUP] Compatibility Scorer model preloaded successfully.")
     except Exception as e:
         import logging
         startup_logger = logging.getLogger("app.main")
-        startup_logger.error(f"[STARTUP] Failed to preload CLIP model: {e}")
+        startup_logger.error(f"[STARTUP] Failed to preload models during startup: {e}")
         
     yield
 
