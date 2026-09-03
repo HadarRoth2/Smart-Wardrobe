@@ -24,7 +24,8 @@ async def analyze_clothing(
     5. Generates a normalized 512-dimensional visual vector embedding using CLIP.
     """
     # 1. Content-Type verification
-    if not file.content_type.startswith("image/"):
+    content_type = file.content_type or "image/jpeg"
+    if not content_type.startswith("image/"):
         logger.warning(f"Rejected file with invalid content type: {file.content_type}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

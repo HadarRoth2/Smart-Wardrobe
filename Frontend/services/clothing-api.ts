@@ -20,24 +20,17 @@ export interface ClothingAnalysisResponse {
 export async function analyzeClothingImage(imageUri: string): Promise<ClothingAnalysisResponse> {
   try {
     const filename = imageUri.split('/').pop() || 'clothing_upload.png';
-    
+
     // Deduce file type from extension
     const match = /\.(\w+)$/.exec(filename);
     const type = match ? `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}` : 'image/png';
-    
+
     // Construct multi-part Form Data payload
     const formData = new FormData();
-    if (Platform.OS === 'web') {
-      const res = await fetch(imageUri);
-      const blob = await res.blob();
-      formData.append('file', blob, filename);
-    } else {
-      formData.append('file', {
-        uri: imageUri,
-        name: filename,
-        type: type || 'image/jpeg',
-      } as any);
-    }
+    const res = await fetch(imageUri);
+    const rawBlob = await res.blob();
+    const blob = new Blob([rawBlob], { type });
+    formData.append('file', blob, filename);
 
     console.log('Sending upload request to: /api/clothes/analyze');
 
@@ -51,19 +44,18 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     });
 
     if (!response.ok) {
-      let errorDetail = '';
+      const errorText = await response.text();
+      let errorDetail = errorText;
       try {
-        const errorJson = await response.json();
+        const errorJson = JSON.parse(errorText);
         errorDetail = errorJson.detail || JSON.stringify(errorJson);
-      } catch {
-        errorDetail = await response.text();
-      }
+      } catch {}
       throw new Error(errorDetail || `API request failed with status code ${response.status}`);
     }
 
     const result: ClothingAnalysisResponse = await response.json();
     return result;
-    
+
   } catch (error: any) {
     console.error('Error in analyzeClothingImage service:', error);
     throw error;
