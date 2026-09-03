@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
@@ -7,17 +7,25 @@ import { colors } from '@/constants/colors';
 interface OutfitActionToolbarProps {
   isFavorite?: boolean;
   isWearingToday?: boolean;
+  isLoggingWear?: boolean;
+  userReaction?: 'like' | 'dislike' | null;
   onShuffleAll?: () => void;
   onToggleFavorite?: () => void;
   onLogWearingToday?: () => void;
+  onLike?: () => void;
+  onDislike?: () => void;
 }
 
 export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   isFavorite = false,
   isWearingToday = false,
+  isLoggingWear = false,
+  userReaction = null,
   onShuffleAll,
   onToggleFavorite,
   onLogWearingToday,
+  onLike,
+  onDislike,
 }) => {
   const handleFavoritePress = () => {
     try {
@@ -29,6 +37,7 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   };
 
   const handleWearingTodayPress = () => {
+    if (isWearingToday || isLoggingWear) return;
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -46,49 +55,112 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
     if (onShuffleAll) onShuffleAll();
   };
 
+  const handleLikePress = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch {
+      // ignore
+    }
+    if (onLike) onLike();
+  };
+
+  const handleDislikePress = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {
+      // ignore
+    }
+    if (onDislike) onDislike();
+  };
+
   return (
     <View style={styles.toolbarContainer}>
-      {/* 1. Shuffle / Regenerate Action Button */}
-      <TouchableOpacity
-        style={styles.secondaryActionButton}
-        activeOpacity={0.75}
-        onPress={handleShufflePress}
-      >
-        <Ionicons name="refresh-outline" size={18} color={colors.textPrimary} />
-        <Text style={styles.secondaryActionText}>ערבב לוק</Text>
-      </TouchableOpacity>
+      {/* 1. Quick Feedback Actions Row (4 Equal Icon Buttons) */}
+      <View style={styles.secondaryRow}>
+        {/* Shuffle All Icon Button */}
+        <TouchableOpacity
+          style={styles.actionIconButton}
+          activeOpacity={0.75}
+          onPress={handleShufflePress}
+        >
+          <Ionicons name="refresh-outline" size={20} color={colors.textPrimary} />
+        </TouchableOpacity>
 
-      {/* 2. Save to Favorites Action Button */}
-      <TouchableOpacity
-        style={[styles.secondaryActionButton, isFavorite && styles.activeFavoriteButton]}
-        activeOpacity={0.75}
-        onPress={handleFavoritePress}
-      >
-        <Ionicons
-          name={isFavorite ? 'heart' : 'heart-outline'}
-          size={18}
-          color={isFavorite ? colors.danger : colors.textPrimary}
-        />
-        <Text style={[styles.secondaryActionText, isFavorite && styles.activeFavoriteText]}>
-          {isFavorite ? 'שמור' : 'מועדף'}
-        </Text>
-      </TouchableOpacity>
+        {/* Like Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            userReaction === 'like' && styles.activeLikeButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleLikePress}
+        >
+          <Ionicons
+            name={userReaction === 'like' ? 'thumbs-up' : 'thumbs-up-outline'}
+            size={19}
+            color={userReaction === 'like' ? '#10B981' : colors.textPrimary}
+          />
+        </TouchableOpacity>
 
-      {/* 3. Primary "Wearing Today" Action Button */}
+        {/* Dislike Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            userReaction === 'dislike' && styles.activeDislikeButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleDislikePress}
+        >
+          <Ionicons
+            name={userReaction === 'dislike' ? 'thumbs-down' : 'thumbs-down-outline'}
+            size={19}
+            color={userReaction === 'dislike' ? colors.danger : colors.textPrimary}
+          />
+        </TouchableOpacity>
+
+        {/* Favorite / Save Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            isFavorite && styles.activeFavoriteButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleFavoritePress}
+        >
+          <Ionicons
+            name={isFavorite ? 'heart' : 'heart-outline'}
+            size={19}
+            color={isFavorite ? colors.danger : colors.textPrimary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      {/* 2. Primary "Wearing Today" Action Button */}
       <TouchableOpacity
-        style={[styles.primaryActionButton, isWearingToday && styles.activeWearingButton]}
+        style={[
+          styles.primaryActionButton,
+          isWearingToday && styles.activeWearingButton,
+          isLoggingWear && styles.disabledWearingButton,
+        ]}
         activeOpacity={0.8}
+        disabled={isWearingToday || isLoggingWear}
         onPress={handleWearingTodayPress}
       >
-        <Ionicons
-          name={isWearingToday ? 'checkmark-circle' : 'shirt'}
-          size={18}
-          color="#FFFFFF"
-          style={styles.primaryIcon}
-        />
-        <Text style={styles.primaryActionText}>
-          {isWearingToday ? 'לובש היום!' : 'לובש היום'}
-        </Text>
+        {isLoggingWear ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <>
+            <Ionicons
+              name={isWearingToday ? 'checkmark-circle' : 'shirt'}
+              size={18}
+              color="#FFFFFF"
+              style={styles.primaryIcon}
+            />
+            <Text style={styles.primaryActionText}>
+              {isWearingToday ? 'נלבש היום ✓' : 'לבשתי היום את הלוק'}
+            </Text>
+          </>
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -96,53 +168,53 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
 
 const styles = StyleSheet.create({
   toolbarContainer: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 16,
+    gap: 10,
+  },
+  secondaryRow: {
     flexDirection: 'row-reverse', // RTL alignment
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 24,
   },
-  secondaryActionButton: {
+  actionIconButton: {
     flex: 1,
-    flexDirection: 'row-reverse',
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 44,
     backgroundColor: colors.card,
     borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 10,
-    gap: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1,
   },
+  activeLikeButton: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderColor: 'rgba(16, 185, 129, 0.4)',
+  },
+  activeDislikeButton: {
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+  },
   activeFavoriteButton: {
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    backgroundColor: colors.dangerLight,
-  },
-  secondaryActionText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  activeFavoriteText: {
-    color: colors.danger,
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
   },
   primaryActionButton: {
-    flex: 1.3,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 44,
+    height: 46,
     backgroundColor: colors.primary,
-    borderRadius: 22,
-    paddingHorizontal: 12,
-    gap: 6,
+    borderRadius: 23,
+    paddingHorizontal: 16,
+    gap: 8,
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
@@ -153,11 +225,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     shadowColor: colors.success,
   },
+  disabledWearingButton: {
+    opacity: 0.7,
+  },
   primaryIcon: {
     marginLeft: 2,
   },
   primaryActionText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
   },

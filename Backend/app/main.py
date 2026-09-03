@@ -7,8 +7,16 @@ from app.database import get_db, engine, Base
 from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
 from app.routers.recommendations import router as recommendations_router
+from app.routers.personalization import router as personalization_router
 # Import models to ensure they are registered in Base.metadata for table creation
-from app.models import User, ClothingItem, FavoriteOutfit
+from app.models import (
+    User,
+    ClothingItem,
+    FavoriteOutfit,
+    UserStyleProfile,
+    InteractionHistory,
+    WearLog,
+)
 from app.core.auth import get_current_user
 
 @asynccontextmanager
@@ -22,15 +30,20 @@ async def lifespan(app: FastAPI):
     try:
         import logging
         from app.services.ai_service import get_clip_model
+        from app.ml.compatibility_model import get_compatibility_model
         import asyncio
         startup_logger = logging.getLogger("app.main")
         startup_logger.info("[STARTUP] Preloading CLIP model 'clip-ViT-B-32'...")
         await asyncio.to_thread(get_clip_model)
         startup_logger.info("[STARTUP] CLIP model preloaded successfully.")
+
+        startup_logger.info("[STARTUP] Preloading Compatibility Scorer model...")
+        await asyncio.to_thread(get_compatibility_model)
+        startup_logger.info("[STARTUP] Compatibility Scorer model preloaded successfully.")
     except Exception as e:
         import logging
         startup_logger = logging.getLogger("app.main")
-        startup_logger.error(f"[STARTUP] Failed to preload CLIP model: {e}")
+        startup_logger.error(f"[STARTUP] Failed to preload models during startup: {e}")
         
     yield
 
@@ -48,6 +61,7 @@ app.add_middleware(
 app.include_router(clothes_crud.router, prefix="/api")
 app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
 app.include_router(recommendations_router, prefix="/api")
+app.include_router(personalization_router, prefix="/api")
 
 @app.get("/")
 async def root():

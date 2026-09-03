@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
 import { apiClient } from '@/services/apiClient';
 import { WeatherWidget } from '@/components/WeatherWidget';
@@ -30,6 +31,7 @@ import {
   toggleFavoriteOutfit,
   getFavoriteOutfits,
 } from '@/services/recommendationApi';
+import { usePersonalization } from '@/hooks/usePersonalization';
 import { OutfitCollageCanvas, getCategoryHebrew } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
 import { OutfitActionToolbar } from '@/components/outfits/OutfitActionToolbar';
@@ -89,7 +91,6 @@ export default function OutfitsScreen() {
   const [outfits, setOutfits] = useState<OutfitRecommendation[]>([]);
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
   const [favorites, setFavorites] = useState<Set<number>>(new Set());
-  const [wearingTodayIndex, setWearingTodayIndex] = useState<number | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [requireOuterwear, setRequireOuterwear] = useState(false);
   const [shufflingCategory, setShufflingCategory] = useState<string | null>(null);
@@ -97,6 +98,25 @@ export default function OutfitsScreen() {
   const [dbFavorites, setDbFavorites] = useState<any[]>([]);
   const [selectedSavedOutfit, setSelectedSavedOutfit] = useState<OutfitRecommendation | null>(null);
   const [selectedGarment, setSelectedGarment] = useState<OutfitItem | null>(null);
+
+  const showToast = (text: string) => {
+    setToastText(text);
+    setTimeout(() => setToastText(null), 3000);
+  };
+
+  const {
+    reactions,
+    wornOutfitKeys,
+    wornItemIds,
+    isLoggingWear,
+    loggingItemId,
+    getOutfitKey,
+    toggleLikeOutfit,
+    toggleDislikeOutfit,
+    logWornOutfit,
+    logWornItem,
+    recordSwap,
+  } = usePersonalization({ onShowToast: showToast });
 
   const deduplicateOutfits = (rawOutfits: OutfitRecommendation[]): OutfitRecommendation[] => {
     const seen = new Set<string>();
@@ -352,13 +372,6 @@ export default function OutfitsScreen() {
     setSelectedChipIndex(null);
   };
 
-  const showToast = (msg: string) => {
-    setToastText(msg);
-    setTimeout(() => {
-      setToastText(null);
-    }, 2500);
-  };
-
   const loadRecommendations = useCallback(
     async (promptQuery?: string, forceOuterwear?: boolean, isShuffle?: boolean) => {
       try {
@@ -442,16 +455,6 @@ export default function OutfitsScreen() {
     }
   };
 
-  const handleLogWearingToday = () => {
-    if (wearingTodayIndex === activeOutfitIndex) {
-      setWearingTodayIndex(null);
-      showToast('הסרת את הבחירה להיום');
-    } else {
-      setWearingTodayIndex(activeOutfitIndex);
-      showToast('נרשם: הלוק נבחר להיום! 👕');
-    }
-  };
-
   const handleShuffleItemSlot = async (category: string, currentItemId: string) => {
     if (!currentOutfit) return;
     try {
@@ -484,6 +487,15 @@ export default function OutfitsScreen() {
 
       setOutfits(updatedOutfits);
       showToast('הפריט הוחלף בהצלחה! 🔄');
+
+      // Record swap in background
+      if (response.replacement_item?.id) {
+        recordSwap(
+          currentItemId,
+          response.replacement_item.id,
+          result?.styling_context?.occasion || 'casual'
+        );
+      }
     } catch (err: any) {
       console.warn('handleShuffleItemSlot failed:', err);
       showToast(err.message || 'לא נמצא פריט חלופי מתאים בארון ❌');
@@ -803,19 +815,23 @@ export default function OutfitsScreen() {
                     />
                   ) : null}
 
-                  {/* 3. Clean Stylist Rationale Card */}
+                  {/* 3. Action Toolbar (Directly under the outfit collage) */}
+                  <OutfitActionToolbar
+                    isFavorite={isCurrentOutfitFavorited()}
+                    isWearingToday={currentOutfit ? wornOutfitKeys.has(getOutfitKey(currentOutfit)) : false}
+                    isLoggingWear={isLoggingWear}
+                    userReaction={currentOutfit ? reactions[getOutfitKey(currentOutfit)] || null : null}
+                    onShuffleAll={handleShuffleAll}
+                    onToggleFavorite={handleToggleFavorite}
+                    onLogWearingToday={() => currentOutfit && logWornOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
+                    onLike={() => currentOutfit && toggleLikeOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
+                    onDislike={() => currentOutfit && toggleDislikeOutfit(currentOutfit, result?.styling_context?.occasion || 'casual')}
+                  />
+
+                  {/* 4. Clean Stylist Rationale Card */}
                   <StylistRationaleCard
                     rationale={currentOutfit?.rationale}
                     matchScore={currentOutfit?.total_score || 0.85}
-                  />
-
-                  {/* 4. Action Toolbar */}
-                  <OutfitActionToolbar
-                    isFavorite={isCurrentOutfitFavorited()}
-                    isWearingToday={wearingTodayIndex === activeOutfitIndex}
-                    onShuffleAll={handleShuffleAll}
-                    onToggleFavorite={handleToggleFavorite}
-                    onLogWearingToday={handleLogWearingToday}
                   />
                 </View>
               )}
@@ -964,6 +980,33 @@ export default function OutfitsScreen() {
                       </View>
                     ) : null}
                   </View>
+
+                  {/* Log Garment Wear Action Button */}
+                  <TouchableOpacity
+                    style={[
+                      styles.garmentLogWearButton,
+                      wornItemIds.has(selectedGarment.id) && styles.garmentLogWearButtonActive,
+                    ]}
+                    activeOpacity={0.8}
+                    disabled={wornItemIds.has(selectedGarment.id) || loggingItemId === selectedGarment.id}
+                    onPress={() => logWornItem(selectedGarment, result?.styling_context?.occasion || 'casual')}
+                  >
+                    {loggingItemId === selectedGarment.id ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name={wornItemIds.has(selectedGarment.id) ? 'checkmark-circle' : 'shirt-outline'}
+                          size={16}
+                          color="#FFFFFF"
+                          style={{ marginLeft: 6 }}
+                        />
+                        <Text style={styles.garmentLogWearButtonText}>
+                          {wornItemIds.has(selectedGarment.id) ? 'נלבש היום ✓' : 'סמן כנלבש היום'}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
                 </View>
               ) : null}
             </TouchableOpacity>
@@ -1646,5 +1689,29 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textPrimary,
     fontWeight: '600',
+  },
+  garmentLogWearButton: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    height: 40,
+    width: '100%',
+    marginTop: 14,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  garmentLogWearButtonActive: {
+    backgroundColor: colors.success,
+    shadowColor: colors.success,
+  },
+  garmentLogWearButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

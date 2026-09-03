@@ -232,12 +232,31 @@ def evaluate_pattern_compatibility(
         return 0.95
 
 
+def compute_semantic_score(
+    vec_a: Optional[Union[List[float], np.ndarray]],
+    vec_b: Optional[Union[List[float], np.ndarray]],
+) -> float:
+    """
+    Compute semantic compatibility score between two clothing embeddings using
+    the trained PyTorch Compatibility Scorer model.
+    Falls back to rescaled cosine similarity if model is unavailable or vectors invalid.
+    """
+    if vec_a is None or vec_b is None:
+        return 0.5
+
+    try:
+        from app.ml.compatibility_model import get_compatibility_manager
+        return get_compatibility_manager().predict_pair(vec_a, vec_b)
+    except Exception:
+        return compute_cosine_similarity(vec_a, vec_b)
+
+
 def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> float:
     """
     Calculate composite edge weight W_edge between two clothing items.
 
-    Formula:
-        W_edge = 0.50 * S_semantic + 0.30 * S_color + 0.20 * S_pattern
+    Formula (SCRUM-127):
+        W_edge = 0.40 * S_semantic + 0.40 * S_color + 0.20 * S_pattern
 
     Returns float rounded to 4 decimal places, clamped within [0.0, 1.0].
     """
@@ -267,7 +286,7 @@ def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> flo
         has_p_b = _has_pattern(item_b.get("style_tags"))
         item_b["_has_pattern"] = has_p_b
 
-    s_semantic = compute_cosine_similarity(vec_a, vec_b)
+    s_semantic = compute_semantic_score(vec_a, vec_b)
     s_color = evaluate_color_harmony(item_a.get("color_hex", ""), item_b.get("color_hex", ""))
 
     if has_p_a and has_p_b:
@@ -277,6 +296,86 @@ def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> flo
     else:
         s_pattern = 0.95
 
-    w_edge = 0.50 * s_semantic + 0.30 * s_color + 0.20 * s_pattern
+    w_edge = 0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern
     clamped_weight = min(1.0, max(0.0, w_edge))
     return round(clamped_weight, 4)
+
+
+def calculate_edge_weights_batch(
+    pairs: List[Tuple[Dict[str, Any], Dict[str, Any]]]
+) -> List[float]:
+    """
+    Calculate composite edge weights W_edge for a batch of item pairs efficiently
+    using vectorized PyTorch ML model batch prediction.
+    SCRUM-126 & SCRUM-127
+    """
+    if not pairs:
+        return []
+
+    vecs_a = []
+    vecs_b = []
+    valid_pair_indices = []
+
+    for idx, (item_a, item_b) in enumerate(pairs):
+        vec_a = item_a.get("_np_embedding")
+        if vec_a is None:
+            raw_a = item_a.get("embedding")
+            if raw_a is not None:
+                vec_a = raw_a if isinstance(raw_a, np.ndarray) else np.asarray(raw_a, dtype=np.float32)
+                item_a["_np_embedding"] = vec_a
+
+        vec_b = item_b.get("_np_embedding")
+        if vec_b is None:
+            raw_b = item_b.get("embedding")
+            if raw_b is not None:
+                vec_b = raw_b if isinstance(raw_b, np.ndarray) else np.asarray(raw_b, dtype=np.float32)
+                item_b["_np_embedding"] = vec_b
+
+        if vec_a is not None and vec_b is not None:
+            vecs_a.append(vec_a)
+            vecs_b.append(vec_b)
+            valid_pair_indices.append(idx)
+
+    scores_dict: Dict[int, float] = {}
+    if vecs_a:
+        try:
+            from app.ml.compatibility_model import get_compatibility_manager
+            arr_scores = get_compatibility_manager().predict_batch(vecs_a, vecs_b)
+            for pair_idx, score in zip(valid_pair_indices, arr_scores):
+                scores_dict[pair_idx] = float(score)
+        except Exception:
+            pass
+
+    results: List[float] = []
+    for idx, (item_a, item_b) in enumerate(pairs):
+        if idx in scores_dict:
+            s_semantic = scores_dict[idx]
+        else:
+            vec_a = item_a.get("_np_embedding")
+            vec_b = item_b.get("_np_embedding")
+            s_semantic = compute_cosine_similarity(vec_a, vec_b)
+
+        has_p_a = item_a.get("_has_pattern")
+        if has_p_a is None:
+            has_p_a = _has_pattern(item_a.get("style_tags"))
+            item_a["_has_pattern"] = has_p_a
+
+        has_p_b = item_b.get("_has_pattern")
+        if has_p_b is None:
+            has_p_b = _has_pattern(item_b.get("style_tags"))
+            item_b["_has_pattern"] = has_p_b
+
+        s_color = evaluate_color_harmony(item_a.get("color_hex", ""), item_b.get("color_hex", ""))
+
+        if has_p_a and has_p_b:
+            s_pattern = 0.20
+        elif has_p_a != has_p_b:
+            s_pattern = 1.0
+        else:
+            s_pattern = 0.95
+
+        w_edge = 0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern
+        clamped_weight = min(1.0, max(0.0, w_edge))
+        results.append(round(clamped_weight, 4))
+
+    return results

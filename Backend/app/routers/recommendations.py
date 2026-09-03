@@ -195,29 +195,66 @@ async def generate_recommendations(
             logger.warning(f"Failed to generate text prompt embedding, falling back to pure edge scoring: {str(e)}")
             query_embedding = None
 
-    # 5. Construct in-memory Wardrobe Graph
+    # 5. Fetch user style profile and wear recency penalties (EPIC-3 Sub-Tasks 1.4 & 2.1)
+    target_category = None
+    if req.styling_context and isinstance(req.styling_context, dict):
+        vibes = req.styling_context.get("style_vibe") or []
+        if vibes and isinstance(vibes, list) and len(vibes) > 0:
+            target_category = vibes[0]
+        elif req.styling_context.get("occasion"):
+            target_category = str(req.styling_context.get("occasion"))
+
+    user_style_centroid = None
+    item_recency_penalties = None
+    try:
+        from app.services.personalization_service import PersonalizationService
+        personalization_svc = PersonalizationService()
+        if target_category:
+            profile = await personalization_svc.get_user_style_profile(db=db, user_id=owner_id, style_category=target_category)
+            if profile and profile.centroid_embedding:
+                user_style_centroid = profile.centroid_embedding
+        if user_style_centroid is None:
+            # Fallback to general or highest interaction profile if any
+            profiles = await personalization_svc.get_all_user_style_profiles(db=db, user_id=owner_id)
+            if profiles and profiles[0].centroid_embedding:
+                user_style_centroid = profiles[0].centroid_embedding
+
+        # Fetch recency penalties for all items in wardrobe
+        item_ids = [it.id for it in items_db]
+        item_recency_penalties = await personalization_svc.calculate_recency_penalty(
+            db=db, user_id=owner_id, item_ids=item_ids, lambda_decay=3.0
+        )
+    except Exception as e:
+        logger.warning(f"Failed to fetch user personalization profiles/recency penalties: {str(e)}")
+
+    # 6. Construct in-memory Wardrobe Graph
     builder = WardrobeGraphBuilder()
     graph = builder.build_user_wardrobe_graph(item_dicts)
 
-    # 6. Run Max-Weight Clique Outfit Recommendation Engine
+    # 7. Run Max-Weight Clique Outfit Recommendation Engine with Personalization, Recency & Stochastic Sampling
     engine = OutfitRecommendationEngine()
     outfits_raw = engine.find_best_outfits(
         graph=graph,
         query_embedding=query_embedding,
         styling_context=req.styling_context,
+        user_style_centroid=user_style_centroid,
+        item_recency_penalties=item_recency_penalties,
         top_k=req.top_k,
+        temperature=req.temperature if req.temperature is not None else 0.5,
+        k_candidates=req.k_candidates or 8,
+        deterministic=req.deterministic or False,
         require_outerwear=req.require_outerwear,
         shuffle=req.shuffle,
     )
 
-    # 7. Generate Hebrew stylist rationales in parallel for all returned outfits
+    # 8. Generate Hebrew stylist rationales in parallel for all returned outfits
     rationale_tasks = [
         generate_outfit_rationale(outfit.get("items", []), user_prompt=req.prompt)
         for outfit in outfits_raw
     ]
     rationales = await asyncio.gather(*rationale_tasks) if rationale_tasks else []
 
-    # 8. Format response
+    # 9. Format response
     formatted_outfits: List[OutfitResponse] = []
     for outfit, rationale in zip(outfits_raw, rationales):
         item_responses = [
@@ -238,6 +275,10 @@ async def generate_recommendations(
                 total_score=float(outfit.get("total_score", 0.0)),
                 edge_score=float(outfit.get("edge_score", 0.0)),
                 relevance_score=float(outfit.get("relevance_score", 0.0)),
+                style_score=float(outfit.get("style_score", 0.0)),
+                recency_penalty=float(outfit.get("recency_penalty", 1.0)),
+                selection_probability=outfit.get("selection_probability"),
+                temperature=outfit.get("temperature"),
                 rationale=rationale,
             )
         )

@@ -115,7 +115,7 @@ export default function LoginScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     keyboardType="email-address"
-                    disabled={isLoading}
+                    editable={!isLoading}
                   />
                 </View>
                 {emailError && <Text style={styles.errorText}>{emailError}</Text>}
@@ -148,7 +148,7 @@ export default function LoginScreen() {
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoComplete="password"
-                    disabled={isLoading}
+                    editable={!isLoading}
                   />
                   <TouchableOpacity
                     style={styles.eyeButton}
