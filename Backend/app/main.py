@@ -7,9 +7,11 @@ from app.database import get_db, engine, Base
 from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
 from app.routers.recommendations import router as recommendations_router
+from app.routers.wardrobe import router as wardrobe_router
 # Import models to ensure they are registered in Base.metadata for table creation
 from app.models import User, ClothingItem, FavoriteOutfit
 from app.core.auth import get_current_user
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -45,9 +47,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+import os
+from fastapi.staticfiles import StaticFiles
+
+# Ensure static directories exist
+os.makedirs("static/catalog", exist_ok=True)
+os.makedirs("static/uploads", exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
 app.include_router(clothes_crud.router, prefix="/api")
 app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
 app.include_router(recommendations_router, prefix="/api")
+app.include_router(wardrobe_router, prefix="/api")
+
+
 
 @app.get("/")
 async def root():
