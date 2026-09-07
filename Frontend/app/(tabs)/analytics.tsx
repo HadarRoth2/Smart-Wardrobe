@@ -20,16 +20,16 @@ import { RecommendedAdditionOut } from '@/services/gapAnalysisApi';
 
 const CATEGORY_TABS = [
   { id: 'all', label: 'הכל', value: undefined },
-  { id: 'tops', label: 'חולצות וטופים', value: 'tops' },
-  { id: 'bottoms', label: 'מכנסיים וחצאיות', value: 'bottoms' },
+  { id: 'tops', label: 'חולצות', value: 'tops' },
+  { id: 'bottoms', label: 'מכנסיים', value: 'bottoms' },
   { id: 'shoes', label: 'נעליים', value: 'shoes' },
-  { id: 'outerwear', label: 'עליוניות ומעילים', value: 'outerwear' },
+  { id: 'outerwear', label: 'עליוניות', value: 'outerwear' },
 ];
 
 const SORT_OPTIONS: Array<{ id: 'gap_score' | 'delta_cliques' | 'rescued_orphans'; label: string; icon: any }> = [
-  { id: 'gap_score', label: 'התאמה מרבית', icon: 'sparkles-outline' },
-  { id: 'delta_cliques', label: 'לוקים חדשים', icon: 'trending-up-outline' },
-  { id: 'rescued_orphans', label: 'הצלת פריטים', icon: 'heart-outline' },
+  { id: 'gap_score', label: 'התאמה', icon: 'sparkles-outline' },
+  { id: 'delta_cliques', label: 'לוקים', icon: 'trending-up-outline' },
+  { id: 'rescued_orphans', label: 'הצלה', icon: 'heart-outline' },
 ];
 
 export default function AnalyticsScreen() {
@@ -74,11 +74,11 @@ export default function AnalyticsScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        {/* Main Header */}
+        {/* Main Clean Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>המלצות קנייה חכמות</Text>
+          <Text style={styles.headerTitle}>המלצות קנייה</Text>
           <Text style={styles.headerSubtitle}>
-            השלמת פריטים חסרים, שחרור פריטים בודדים ויצירת לוקים חדשים
+            פריטים משלימים לפתיחת לוקים חדשים
           </Text>
         </View>
 
@@ -95,7 +95,7 @@ export default function AnalyticsScreen() {
             />
           }
         >
-          {/* Section 1: Wardrobe Gaps & Orphan Carousel (Option 1) */}
+          {/* Section 1: Wardrobe Gaps & Orphan Carousel */}
           {data?.orphan_items && data.orphan_items.length > 0 && (
             <OrphanSelectorCarousel
               orphans={data.orphan_items}
@@ -104,54 +104,57 @@ export default function AnalyticsScreen() {
             />
           )}
 
-          {/* Category Filter Tabs */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categoryScroll}
-          >
-            {CATEGORY_TABS.map((tab) => {
-              const isSelected = selectedCategory === tab.id;
-              return (
-                <TouchableOpacity
-                  key={tab.id}
-                  style={[styles.categoryTab, isSelected && styles.categoryTabActive]}
-                  onPress={() => handleCategoryPress(tab)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.categoryTabText, isSelected && styles.categoryTabTextActive]}>
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* Sort By Filter Bar */}
-          <View style={styles.sortContainer}>
-            <Text style={styles.sortLabel}>מיין לפי:</Text>
-            <View style={styles.sortOptionsRow}>
-              {SORT_OPTIONS.map((opt) => {
-                const isActive = (params.sort_by || 'gap_score') === opt.id;
+          {/* Combined Filter Controls Bar */}
+          <View style={styles.filtersSection}>
+            {/* Category Filter Tabs */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryScroll}
+            >
+              {CATEGORY_TABS.map((tab) => {
+                const isSelected = selectedCategory === tab.id;
                 return (
                   <TouchableOpacity
-                    key={opt.id}
-                    style={[styles.sortChip, isActive && styles.sortChipActive]}
-                    onPress={() => handleSortPress(opt.id)}
+                    key={tab.id}
+                    style={[styles.categoryTab, isSelected && styles.categoryTabActive]}
+                    onPress={() => handleCategoryPress(tab)}
                     activeOpacity={0.7}
                   >
-                    <Ionicons
-                      name={opt.icon}
-                      size={13}
-                      color={isActive ? '#FFF' : colors.textSecondary}
-                      style={{ marginLeft: 4 }}
-                    />
-                    <Text style={[styles.sortChipText, isActive && styles.sortChipTextActive]}>
-                      {opt.label}
+                    <Text style={[styles.categoryTabText, isSelected && styles.categoryTabTextActive]}>
+                      {tab.label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
+            </ScrollView>
+
+            {/* Sort Bar */}
+            <View style={styles.sortContainer}>
+              <View style={styles.sortOptionsRow}>
+                {SORT_OPTIONS.map((opt) => {
+                  const isActive = (params.sort_by || 'gap_score') === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.sortChip, isActive && styles.sortChipActive]}
+                      onPress={() => handleSortPress(opt.id)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={opt.icon}
+                        size={12}
+                        color={isActive ? '#FFF' : colors.textSecondary}
+                        style={{ marginLeft: 3 }}
+                      />
+                      <Text style={[styles.sortChipText, isActive && styles.sortChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.sortLabel}>מיון:</Text>
             </View>
           </View>
 
@@ -159,7 +162,7 @@ export default function AnalyticsScreen() {
           {loading && !refreshing ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>מנתח את גרף המלתחה ומחשב המלצות...</Text>
+              <Text style={styles.loadingText}>מחשב המלצות אופטימליות...</Text>
             </View>
           ) : null}
 
@@ -177,32 +180,24 @@ export default function AnalyticsScreen() {
           {/* Recommendations Feed */}
           {!loading && data && data.recommendations.length > 0 ? (
             <View style={styles.feedContainer}>
-              <View style={styles.feedHeader}>
-                {selectedOrphanItem ? (
-                  <View style={styles.targetedHeaderContainer}>
-                    <View style={styles.targetedHeaderPill}>
-                      <Ionicons name="filter" size={13} color={colors.primary} />
-                      <Text style={styles.targetedHeaderText}>
-                        5 פריטים משלימים מובילים עבור: {selectedOrphanItem.name}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.clearTargetedButton}
-                      onPress={() => updateOrphanFilter(undefined)}
-                    >
-                      <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
-                      <Text style={styles.clearTargetedText}>איפוס סינון</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <>
-                    <Text style={styles.feedCountText}>
-                      נמצאו {data.total_candidates} פריטים מומלצים
-                    </Text>
-                    <Text style={styles.feedTitle}>הפריטים בעלי התשואה הגבוהה ביותר</Text>
-                  </>
-                )}
-              </View>
+              {selectedOrphanItem ? (
+                <View style={styles.targetedBanner}>
+                  <Text style={styles.targetedBannerText} numberOfLines={1}>
+                    השלמות עבור: {selectedOrphanItem.name}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.clearTargetedButton}
+                    onPress={() => updateOrphanFilter(undefined)}
+                  >
+                    <Ionicons name="close-circle" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={styles.feedHeaderRow}>
+                  <Text style={styles.feedTitle}>הצעות מובילות</Text>
+                  <Text style={styles.feedCountText}>({data.recommendations.length})</Text>
+                </View>
+              )}
 
               {data.recommendations.map((item) => (
                 <SmartShoppingCard
@@ -218,11 +213,11 @@ export default function AnalyticsScreen() {
           {!loading && data && data.recommendations.length === 0 ? (
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconCircle}>
-                <Ionicons name="checkmark-done" size={48} color={colors.success} />
+                <Ionicons name="checkmark-done" size={40} color={colors.success} />
               </View>
               <Text style={styles.emptyTitle}>המלתחה שלך מחוברת מעולה!</Text>
               <Text style={styles.emptySubtitle}>
-                לא נמצאו צווארי בקבוק בקטגוריה זו. כל הפריטים שלך משתלבים בלוקים מלאים.
+                לא נמצאו צווארי בקבוק בקטגוריה זו.
               </Text>
             </View>
           ) : null}
@@ -242,56 +237,60 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F9FAFB',
   },
   safeArea: {
     flex: 1,
   },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 6,
     alignItems: 'flex-end',
   },
   headerTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: colors.textPrimary,
     textAlign: 'right',
   },
   headerSubtitle: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.textSecondary,
     textAlign: 'right',
-    marginTop: 4,
+    marginTop: 2,
     fontWeight: '500',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: 30,
+  },
+  filtersSection: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+    borderColor: '#F3F4F6',
   },
   categoryScroll: {
     flexDirection: 'row-reverse',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
+    paddingVertical: 4,
+    gap: 6,
   },
   categoryTab: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
   },
   categoryTabActive: {
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   categoryTabText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textSecondary,
   },
@@ -302,13 +301,13 @@ const styles = StyleSheet.create({
   sortContainer: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginBottom: 8,
+    paddingTop: 6,
+    gap: 8,
   },
   sortLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: colors.textSecondary,
   },
@@ -319,19 +318,19 @@ const styles = StyleSheet.create({
   sortChip: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    backgroundColor: colors.card,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
+    backgroundColor: '#F9FAFB',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E5E7EB',
   },
   sortChipActive: {
     backgroundColor: colors.secondary,
     borderColor: colors.secondary,
   },
   sortChipText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: colors.textSecondary,
   },
@@ -345,123 +344,108 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
   },
   loadingText: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.textSecondary,
-    marginTop: 12,
+    marginTop: 10,
     fontWeight: '500',
   },
   errorCard: {
     backgroundColor: '#FEF2F2',
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 14,
+    padding: 16,
     marginHorizontal: 16,
-    marginTop: 20,
+    marginTop: 16,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#FCA5A5',
   },
   errorText: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.danger,
     textAlign: 'center',
-    marginTop: 8,
-    marginBottom: 14,
+    marginTop: 6,
+    marginBottom: 12,
     fontWeight: '600',
   },
   retryButton: {
     backgroundColor: colors.danger,
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    borderRadius: 8,
   },
   retryText: {
     color: '#FFF',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   feedContainer: {
-    marginTop: 4,
+    marginTop: 2,
   },
-  feedHeader: {
+  feedHeaderRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    marginBottom: 12,
-    alignItems: 'flex-end',
-  },
-  targetedHeaderContainer: {
-    width: '100%',
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  targetedHeaderPill: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
+    marginBottom: 8,
     gap: 6,
-    flex: 1,
-  },
-  targetedHeaderText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
-    textAlign: 'right',
-  },
-  clearTargetedButton: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-  },
-  clearTargetedText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '600',
   },
   feedTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary,
-    textAlign: 'right',
   },
   feedCountText: {
     fontSize: 12,
-    color: colors.secondary,
+    color: colors.textSecondary,
     fontWeight: '600',
-    marginBottom: 2,
+  },
+  targetedBanner: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#EEF2FF',
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  targetedBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    flex: 1,
     textAlign: 'right',
+  },
+  clearTargetedButton: {
+    padding: 2,
   },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
-    paddingVertical: 60,
+    paddingVertical: 50,
   },
   emptyIconCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: colors.successLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 18,
+    marginBottom: 12,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
   },
 });

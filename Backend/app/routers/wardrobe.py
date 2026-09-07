@@ -115,7 +115,7 @@ async def get_wardrobe_gap_analysis(
     closet_graph = graph_builder.build_user_wardrobe_graph(items=items_dicts, min_threshold=0.35)
 
     orphan_detector = OrphanDetectionService(graph_builder=graph_builder)
-    orphan_result = orphan_detector.find_orphan_items(graph=closet_graph, user_id=user_id)
+    orphan_result = orphan_detector.find_orphan_items(graph=closet_graph, user_id=user_id, include_underutilized=True)
     orphan_ids_set: Set[str] = {o.item_id for o in orphan_result.orphan_items}
     total_orphans = orphan_result.orphan_count
 

@@ -80,6 +80,7 @@ class OrphanDetectionService:
         self,
         graph: nx.Graph,
         user_id: str = "",
+        include_underutilized: bool = False,
     ) -> OrphanAnalysisResult:
         """
         Scans graph G, computes node degrees, enumerates 3-cliques,
@@ -138,10 +139,10 @@ class OrphanDetectionService:
                 reason = "low_degree"
             elif has_no_outfit:
                 reason = "no_valid_outfit"
-            elif is_underutilized:
-                reason = "low_utilization"
             else:
                 reason = "low_utilization"
+
+            is_strict_orphan = (is_low_degree or has_no_outfit)
 
             all_item_stats.append({
                 "item_id": node_str,
@@ -154,19 +155,21 @@ class OrphanDetectionService:
                 "valid_3clique_count": valid_cliques,
                 "orphan_reason": reason,
                 "style_tags": data.get("style_tags", []),
-                "is_strict_orphan": (is_low_degree or has_no_outfit or is_underutilized),
+                "is_strict_orphan": is_strict_orphan,
+                "is_underutilized": is_underutilized,
             })
 
         # Sort all items ascending by valid outfit count then degree (least connected first)
         all_item_stats.sort(key=lambda x: (x["valid_3clique_count"], x["degree"]))
 
-        # Select items that need completion (strict orphans, or least utilized items in closet up to 8)
-        selected_stats = [it for it in all_item_stats if it["is_strict_orphan"]]
-        if len(selected_stats) < 6:
-            # Supplement with remaining lowest-combination items up to min(8, total_items)
-            for it in all_item_stats:
-                if it not in selected_stats and len(selected_stats) < min(8, total_items):
-                    selected_stats.append(it)
+        if include_underutilized:
+            selected_stats = [it for it in all_item_stats if it["is_strict_orphan"] or it["is_underutilized"]]
+            if len(selected_stats) < 6:
+                for it in all_item_stats:
+                    if it not in selected_stats and len(selected_stats) < min(8, total_items):
+                        selected_stats.append(it)
+        else:
+            selected_stats = [it for it in all_item_stats if it["is_strict_orphan"]]
 
         orphan_items: List[OrphanItem] = [
             OrphanItem(
@@ -185,7 +188,7 @@ class OrphanDetectionService:
         ]
 
         logger.info(
-            f"Orphan Analysis: Identified {len(orphan_items)} underutilized/orphan items out of {total_items} total items"
+            f"Orphan Analysis: Identified {len(orphan_items)} orphan/underutilized items out of {total_items} total items"
         )
 
         return OrphanAnalysisResult(
@@ -199,16 +202,18 @@ class OrphanDetectionService:
     async def analyze_user_orphans(
         self,
         db: AsyncSession,
-        user_id: str | uuid.UUID,
-        min_threshold: float = 0.35,
+        user_id: uuid.UUID,
+        min_threshold: float = 0.60,
+        include_underutilized: bool = False,
     ) -> OrphanAnalysisResult:
         """
-        High-level pipeline: builds graph from DB and performs orphan analysis.
+        Complete end-to-end database pipeline for orphan detection:
+        1. Builds compatibility graph G for user.
+        2. Executes orphan item discovery algorithm.
         """
-        user_str = str(user_id)
         graph = await self.build_closet_graph(
             db=db,
             user_id=user_id,
             min_threshold=min_threshold,
         )
-        return self.find_orphan_items(graph=graph, user_id=user_str)
+        return self.find_orphan_items(graph=graph, user_id=str(user_id), include_underutilized=include_underutilized)

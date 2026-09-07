@@ -38,17 +38,13 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Section Header */}
+      {/* Clean Header */}
       <View style={styles.headerRow}>
         <View style={styles.badge}>
-          <Ionicons name="sparkles" size={12} color="#D97706" />
-          <Text style={styles.badgeText}>{orphans.length} פריטים ממתינים</Text>
+          <Text style={styles.badgeText}>{orphans.length}</Text>
         </View>
-        <Text style={styles.title}>חורים בארון הדורשים מענה</Text>
+        <Text style={styles.title}>פריטים ללא שילובים</Text>
       </View>
-      <Text style={styles.subtitle}>
-        בחר/י פריט מהארון כדי לראות 5 פריטי קנייה ממוקדים שישלימו עבורו לוקים שלמים
-      </Text>
 
       {/* Horizontal Carousel */}
       <ScrollView
@@ -67,15 +63,14 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
         >
           <View style={[styles.allIconWrapper, isAllSelected && styles.allIconWrapperSelected]}>
             <Ionicons
-              name="apps"
-              size={22}
+              name="grid-outline"
+              size={20}
               color={isAllSelected ? '#FFF' : colors.primary}
             />
           </View>
           <Text style={[styles.allCardTitle, isAllSelected && styles.allCardTitleSelected]}>
-            כלל הארון
+            הכל
           </Text>
-          <Text style={styles.allCardSub}>המלצות רוחביות</Text>
         </TouchableOpacity>
 
         {/* Orphan Item Cards */}
@@ -93,10 +88,9 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
               onPress={() => handleSelect(orphan.item_id)}
               activeOpacity={0.7}
             >
-              {/* Selected Checkmark Overlay */}
               {isSelected && (
                 <View style={styles.selectedCheckmark}>
-                  <Ionicons name="checkmark" size={12} color="#FFF" />
+                  <Ionicons name="checkmark" size={10} color="#FFF" />
                 </View>
               )}
 
@@ -111,18 +105,14 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
                   />
                 ) : (
                   <View style={styles.imagePlaceholder}>
-                    <Ionicons name="shirt-outline" size={26} color={colors.textSecondary} />
+                    <Ionicons name="shirt-outline" size={22} color={colors.textSecondary} />
                   </View>
                 )}
 
                 {/* Status Pill Badge */}
-                <View style={styles.statusPill}>
+                <View style={[styles.statusPill, orphan.valid_3clique_count > 0 && styles.statusPillWarn]}>
                   <Text style={styles.statusPillText}>
-                    {orphan.valid_3clique_count === 0
-                      ? '0 לוקים בארון'
-                      : orphan.valid_3clique_count === 1
-                      ? 'לוק 1 בלבד'
-                      : `${orphan.valid_3clique_count} לוקים בלבד`}
+                    {orphan.valid_3clique_count === 0 ? '0 לוקים' : `${orphan.valid_3clique_count} לוק`}
                   </Text>
                 </View>
               </View>
@@ -144,140 +134,115 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 10,
-    paddingVertical: 14,
+    marginVertical: 6,
+    paddingVertical: 10,
     backgroundColor: '#FFF',
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: colors.border || '#E5E7EB',
+    borderColor: '#F3F4F6',
   },
   headerRow: {
     flexDirection: 'row-reverse',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    marginBottom: 4,
+    marginBottom: 8,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.textPrimary || '#1F2937',
     textAlign: 'right',
   },
   badge: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-    gap: 4,
+    backgroundColor: '#FEE2E2',
+    paddingVertical: 2,
+    paddingHorizontal: 7,
+    borderRadius: 10,
   },
   badgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#B45309',
-  },
-  subtitle: {
-    fontSize: 12,
-    color: colors.textSecondary || '#6B7280',
-    textAlign: 'right',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    lineHeight: 16,
+    color: '#DC2626',
   },
   scrollContent: {
     flexDirection: 'row-reverse',
     paddingHorizontal: 16,
-    gap: 12,
+    gap: 8,
   },
   allCard: {
-    width: 108,
-    height: 146,
-    borderRadius: 14,
+    width: 78,
+    height: 122,
+    borderRadius: 12,
     backgroundColor: '#F9FAFB',
     borderWidth: 1.5,
     borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 8,
+    padding: 6,
   },
   allCardSelected: {
     borderColor: colors.primary || '#4F46E5',
     backgroundColor: '#EEF2FF',
-    borderWidth: 2,
   },
   allIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#EDE9FE',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   allIconWrapperSelected: {
     backgroundColor: colors.primary || '#4F46E5',
   },
   allCardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
     color: colors.textPrimary || '#1F2937',
-    marginBottom: 2,
     textAlign: 'center',
   },
   allCardTitleSelected: {
     color: colors.primary || '#4F46E5',
-    fontWeight: '800',
-  },
-  allCardSub: {
-    fontSize: 10,
-    color: colors.textSecondary || '#6B7280',
-    textAlign: 'center',
+    fontWeight: '700',
   },
   orphanCard: {
-    width: 114,
-    height: 146,
-    borderRadius: 14,
+    width: 92,
+    height: 122,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
     borderColor: '#E5E7EB',
-    padding: 8,
+    padding: 6,
     alignItems: 'center',
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
   },
   orphanCardSelected: {
     borderColor: colors.primary || '#4F46E5',
     backgroundColor: '#F5F3FF',
-    borderWidth: 2,
-    shadowOpacity: 0.15,
   },
   selectedCheckmark: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 4,
+    right: 4,
     zIndex: 10,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: colors.primary || '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   imageWrapper: {
-    width: 80,
-    height: 72,
+    width: 68,
+    height: 62,
     borderRadius: 8,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginBottom: 6,
+    marginBottom: 4,
     overflow: 'hidden',
   },
   garmentImage: {
@@ -291,28 +256,30 @@ const styles = StyleSheet.create({
   statusPill: {
     position: 'absolute',
     bottom: 2,
-    backgroundColor: 'rgba(239, 68, 68, 0.9)',
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
     paddingVertical: 1,
-    paddingHorizontal: 5,
-    borderRadius: 6,
+    paddingHorizontal: 4,
+    borderRadius: 4,
+  },
+  statusPillWarn: {
+    backgroundColor: 'rgba(217, 119, 6, 0.92)',
   },
   statusPillText: {
     color: '#FFF',
     fontSize: 8,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   itemName: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.textPrimary || '#1F2937',
     textAlign: 'center',
     width: '100%',
   },
   itemCategory: {
-    fontSize: 10,
+    fontSize: 9,
     color: colors.textSecondary || '#6B7280',
     textAlign: 'center',
     width: '100%',
-    marginTop: 1,
   },
 });

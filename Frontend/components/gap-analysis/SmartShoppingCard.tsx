@@ -35,19 +35,18 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
             <Image
               source={{ uri: resolvedCandidateImage }}
               style={styles.productImage}
-              contentFit="cover"
-              transition={200}
+              contentFit="contain"
+              transition={150}
             />
           ) : (
             <View style={styles.imagePlaceholder}>
-              <Ionicons name="shirt-outline" size={36} color={colors.textSecondary} />
+              <Ionicons name="shirt-outline" size={30} color={colors.textSecondary} />
             </View>
           )}
 
-
           {item.is_neutral_anchor && (
             <View style={styles.anchorBadge}>
-              <Text style={styles.anchorBadgeText}>פריט בסיס מחבר</Text>
+              <Text style={styles.anchorBadgeText}>בסיס</Text>
             </View>
           )}
         </View>
@@ -56,11 +55,11 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
         <View style={styles.detailsContainer}>
           {/* Marginal Gain Badge */}
           <View style={styles.gainBadge}>
-            <Ionicons name="trending-up" size={14} color={colors.secondary} />
+            <Ionicons name="sparkles" size={12} color={colors.secondary} />
             <Text style={styles.gainBadgeText}>+{item.delta_cliques} לוקים חדשים</Text>
           </View>
 
-          <Text style={styles.productTitle} numberOfLines={2}>
+          <Text style={styles.productTitle} numberOfLines={1}>
             {item.name}
           </Text>
 
@@ -76,16 +75,12 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
         </View>
       </View>
 
-
       {/* Rescued Closet Items Row */}
       {rescuedItems.length > 0 && (
         <View style={styles.rescuedSection}>
-          <View style={styles.rescuedHeader}>
-            <Ionicons name="sparkles" size={14} color={colors.warning} />
-            <Text style={styles.rescuedHeaderText}>
-              מחזיר לשימוש {rescuedItems.length} פריטים בארון שלך:
-            </Text>
-          </View>
+          <Text style={styles.rescuedHeaderText}>
+            משלים פריטים קיימים:
+          </Text>
 
           <ScrollView
             horizontal
@@ -100,7 +95,7 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
                     <Image source={{ uri: resolvedThumb }} style={styles.rescuedThumb} />
                   ) : (
                     <View style={[styles.rescuedThumb, styles.rescuedThumbPlaceholder]}>
-                      <Ionicons name="shirt-outline" size={12} color={colors.textSecondary} />
+                      <Ionicons name="shirt-outline" size={10} color={colors.textSecondary} />
                     </View>
                   )}
                   <Text style={styles.rescuedName} numberOfLines={1}>
@@ -119,45 +114,48 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
         onPress={handlePreviewPress}
         activeOpacity={0.8}
       >
-        <Ionicons name="layers-outline" size={18} color="#FFFFFF" style={{ marginLeft: 6 }} />
-        <Text style={styles.previewButtonText}>צפה בלוקים החדשים שנפתחים</Text>
+        <Ionicons name="layers-outline" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+        <Text style={styles.previewButtonText}>
+          צפה ב-{item.unlocked_outfits?.length || item.delta_cliques} הלוקים
+        </Text>
       </TouchableOpacity>
     </View>
   );
 };
 
-
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#F3F4F6',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   topRow: {
     flexDirection: 'row-reverse',
-    marginBottom: 14,
+    marginBottom: 10,
   },
   imageWrapper: {
-    width: 105,
-    height: 125,
-    borderRadius: 14,
+    width: 88,
+    height: 98,
+    borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: '#F3F4F6',
-    marginLeft: 14,
+    backgroundColor: '#F9FAFB',
+    marginLeft: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
   },
   productImage: {
-    width: '100%',
-    height: '100%',
+    width: '90%',
+    height: '90%',
   },
   imagePlaceholder: {
     width: '100%',
@@ -167,17 +165,15 @@ const styles = StyleSheet.create({
   },
   anchorBadge: {
     position: 'absolute',
-    bottom: 4,
-    left: 4,
-    right: 4,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    borderRadius: 6,
-    paddingVertical: 2,
-    alignItems: 'center',
+    bottom: 3,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: 4,
+    paddingVertical: 1,
+    paddingHorizontal: 6,
   },
   anchorBadgeText: {
     color: '#FFF',
-    fontSize: 9,
+    fontSize: 8,
     fontWeight: '700',
   },
   detailsContainer: {
@@ -189,79 +185,73 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     backgroundColor: 'rgba(124, 58, 237, 0.08)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    marginBottom: 6,
+    paddingVertical: 3,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+    marginBottom: 4,
+    gap: 4,
   },
   gainBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.secondary,
-    marginRight: 4,
   },
   productTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
     textAlign: 'right',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   tagRow: {
     flexDirection: 'row-reverse',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 4,
   },
   tagPill: {
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    backgroundColor: 'rgba(37, 99, 235, 0.06)',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 4,
   },
   tagText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: colors.textSecondary,
   },
   rescuedSection: {
-    backgroundColor: '#FFFDF5',
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.2)',
-  },
-  rescuedHeader: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginBottom: 6,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 10,
   },
   rescuedHeaderText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#B45309',
-    marginRight: 4,
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#92400E',
+    textAlign: 'right',
+    marginBottom: 4,
   },
   rescuedList: {
     flexDirection: 'row-reverse',
-    gap: 8,
-    paddingVertical: 2,
+    gap: 6,
+    paddingVertical: 1,
   },
   rescuedChip: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 20,
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
+    borderColor: 'rgba(245, 158, 11, 0.25)',
   },
   rescuedThumb: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    marginLeft: 6,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginLeft: 4,
     backgroundColor: '#E5E7EB',
   },
   rescuedThumbPlaceholder: {
@@ -269,74 +259,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rescuedName: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: colors.textPrimary,
-  },
-  aiBox: {
-    backgroundColor: 'rgba(124, 58, 237, 0.04)',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 58, 237, 0.12)',
-  },
-  aiHeaderRow: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  aiHeadline: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.secondary,
-    marginRight: 6,
-    flex: 1,
-    textAlign: 'right',
-  },
-  aiExplanation: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '500',
-    color: colors.textPrimary,
-    textAlign: 'right',
-    marginBottom: 8,
-  },
-  tipBox: {
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-    borderRadius: 8,
-    padding: 8,
-  },
-  tipTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    textAlign: 'right',
-    marginBottom: 2,
-  },
-  tipText: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    textAlign: 'right',
   },
   previewButton: {
     backgroundColor: colors.primary,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
   previewButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
 });
