@@ -5,9 +5,22 @@ const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_URL;
 
 export function resolveImageUrl(url?: string | null): string | null {
   if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('/')) return `${API_BASE_URL}${url}`;
-  return `${API_BASE_URL}/${url}`;
+  let fullUrl: string;
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    fullUrl = url;
+  } else if (url.startsWith('/')) {
+    fullUrl = `${API_BASE_URL}${url}`;
+  } else {
+    fullUrl = `${API_BASE_URL}/${url}`;
+  }
+
+  // Append timestamp/version cache-buster for static catalog images so mobile devices invalidate cached bitmaps
+  if (fullUrl.includes('/static/catalog/')) {
+    const separator = fullUrl.includes('?') ? '&' : '?';
+    return `${fullUrl}${separator}cb=20260907_1239`;
+  }
+
+  return fullUrl;
 }
 
 export interface RecommendationExplanation {
