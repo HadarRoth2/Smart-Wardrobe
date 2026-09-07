@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 async def get_wardrobe_gap_analysis(
     season: Optional[str] = Query(default="all", description="Target season filter (e.g. summer, winter, all_season, all)"),
     target_category: Optional[str] = Query(default=None, description="Filter candidate recommendations by master_category (tops, bottoms, outerwear, shoes)"),
+    target_orphan_id: Optional[str] = Query(default=None, description="Filter recommendations to specifically rescue this target orphan closet item"),
     sort_by: Optional[str] = Query(default="gap_score", description="Sorting field: 'gap_score', 'delta_cliques', or 'rescued_orphans'"),
     order: Optional[str] = Query(default="desc", description="Sorting order: 'desc' or 'asc'"),
     page: int = Query(default=1, ge=1, description="Page number for pagination"),
@@ -85,6 +86,7 @@ async def get_wardrobe_gap_analysis(
                 total_orphans=0,
                 diversity_score=0.0,
             ),
+            orphan_items=[],
             page=page,
             page_size=page_size,
             total_candidates=0,
@@ -181,6 +183,15 @@ async def get_wardrobe_gap_analysis(
             weights=weights,
         )
 
+        # Count cliques specifically unlocking the target orphan (if specified)
+        target_orphan_clique_count = 0
+        if target_orphan_id:
+            target_orphan_cliques = [clq for clq in sim_res.new_cliques if str(target_orphan_id) in clq]
+            target_orphan_clique_count = len(target_orphan_cliques)
+            # If target_orphan_id is specified but this candidate does not rescue it, skip candidate
+            if target_orphan_clique_count == 0:
+                continue
+
         # Build preview of completed existing items and structured unlocked outfits
         paired_node_ids: Set[str] = set()
         for clq in sim_res.new_cliques:
@@ -234,6 +245,7 @@ async def get_wardrobe_gap_analysis(
         for clq_index, clq in enumerate(sim_res.new_cliques):
             outfit_pieces: List[OwnedItemPreview] = [cand_preview_item]
             rescued_in_outfit = 0
+            contains_target_orphan = False
 
             for nid in clq:
                 if nid != str(cand.id):
@@ -242,6 +254,8 @@ async def get_wardrobe_gap_analysis(
                         is_orphan = (nid in orphan_ids_set)
                         if is_orphan:
                             rescued_in_outfit += 1
+                        if target_orphan_id and nid == str(target_orphan_id):
+                            contains_target_orphan = True
                         outfit_pieces.append(
                             OwnedItemPreview(
                                 id=nid,
@@ -255,7 +269,12 @@ async def get_wardrobe_gap_analysis(
                         )
 
             outfit_pieces.sort(key=lambda p: get_cat_sort_order(p.master_category))
-            vibe_text = "מחבר פריט תקוע מהארון ✨" if rescued_in_outfit > 0 else "שילוב חדש מושלם 👌"
+            if contains_target_orphan:
+                vibe_text = "משלים ומחלץ את הפריט הנבחר מהארון ✨"
+            elif rescued_in_outfit > 0:
+                vibe_text = "מחבר פריט תקוע מהארון ✨"
+            else:
+                vibe_text = "שילוב חדש מושלם 👌"
 
             unlocked_outfits.append(
                 UnlockedOutfit(
@@ -267,8 +286,18 @@ async def get_wardrobe_gap_analysis(
                 )
             )
 
-        # Sort outfits so that looks rescuing orphans appear first
-        unlocked_outfits.sort(key=lambda o: (o.has_rescued_orphan, o.rescued_orphan_count), reverse=True)
+        # Sort outfits: if target_orphan_id is set, prioritize outfits containing it
+        if target_orphan_id:
+            unlocked_outfits.sort(
+                key=lambda o: (
+                    any(p.id == str(target_orphan_id) for p in o.items),
+                    o.has_rescued_orphan,
+                    o.rescued_orphan_count
+                ),
+                reverse=True
+            )
+        else:
+            unlocked_outfits.sort(key=lambda o: (o.has_rescued_orphan, o.rescued_orphan_count), reverse=True)
 
         rec_out = RecommendedAdditionOut(
             candidate_id=str(cand.id),
@@ -279,11 +308,11 @@ async def get_wardrobe_gap_analysis(
             is_neutral_anchor=bool(cand.is_neutral_anchor),
             image_url=cand.image_url,
             gap_score=gap_score,
-            delta_cliques=sim_res.delta_clique_count,
+            delta_cliques=target_orphan_clique_count if target_orphan_id else sim_res.delta_clique_count,
             rescued_orphans_count=sim_res.rescued_orphan_count,
             completed_existing_items=completed_items,
             unlocked_outfits=unlocked_outfits[:12],
-            projected_outfit_combinations_count=sim_res.delta_clique_count,
+            projected_outfit_combinations_count=target_orphan_clique_count if target_orphan_id else sim_res.delta_clique_count,
         )
         evaluated_recommendations.append(rec_out)
 
@@ -291,7 +320,10 @@ async def get_wardrobe_gap_analysis(
     is_descending = (order.lower() != "asc")
     sort_field = (sort_by or "gap_score").lower()
 
-    if sort_field == "delta_cliques":
+    if target_orphan_id:
+        # In targeted rescue mode, rank by marginal yield for that orphan first
+        sort_key = lambda x: (x.delta_cliques, x.gap_score, x.rescued_orphans_count)
+    elif sort_field == "delta_cliques":
         sort_key = lambda x: (x.delta_cliques, x.gap_score, x.rescued_orphans_count)
     elif sort_field == "rescued_orphans":
         sort_key = lambda x: (x.rescued_orphans_count, x.gap_score, x.delta_cliques)
@@ -300,11 +332,14 @@ async def get_wardrobe_gap_analysis(
 
     evaluated_recommendations.sort(key=sort_key, reverse=is_descending)
 
+    # In targeted rescue mode, limit to top 5 recommendations
+    effective_page_size = min(page_size, 5) if target_orphan_id else page_size
+
     # 7. Pagination
     total_candidates = len(evaluated_recommendations)
-    total_pages = math.ceil(total_candidates / page_size) if total_candidates > 0 else 0
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
+    total_pages = math.ceil(total_candidates / effective_page_size) if total_candidates > 0 else 0
+    start_idx = (page - 1) * effective_page_size
+    end_idx = start_idx + effective_page_size
     paginated_recs = evaluated_recommendations[start_idx:end_idx]
 
     # 8. Enrich paginated recommendations with AI Hebrew styling explanations in parallel
@@ -325,13 +360,14 @@ async def get_wardrobe_gap_analysis(
 
     logger.info(
         f"[GAP ANALYSIS] Pipeline complete for user={user_id}. "
-        f"Evaluated {total_candidates} candidates, returning page {page}/{total_pages} with {len(paginated_recs)} items."
+        f"Evaluated {total_candidates} candidates (target_orphan={target_orphan_id}), returning page {page}/{total_pages} with {len(paginated_recs)} items."
     )
 
     return GapAnalysisResponse(
         wardrobe_health=health_summary,
+        orphan_items=orphan_result.orphan_items,
         page=page,
-        page_size=page_size,
+        page_size=effective_page_size,
         total_candidates=total_candidates,
         total_pages=total_pages,
         recommendations=paginated_recs,

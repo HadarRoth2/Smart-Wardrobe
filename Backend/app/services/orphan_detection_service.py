@@ -98,24 +98,30 @@ class OrphanDetectionService:
         # 1. Enumerate all cliques in G and identify valid 3-cliques satisfying {tops, bottoms, shoes}
         node_clique_counts: Dict[str, int] = {str(node): 0 for node in graph.nodes()}
 
-        # Enumerate cliques of size >= 3
+        # Enumerate cliques of size >= 2 (to support one_piece + shoes and 3-piece looks)
         for clique in nx.enumerate_all_cliques(graph):
-            if len(clique) < 3:
+            if len(clique) < 2:
                 continue
 
-            # Check foundational category constraint: {tops, bottoms, shoes} subset of clique categories
+            # Check category constraint: {tops, bottoms, shoes} OR {one_piece, shoes}
             clique_categories = {
                 normalize_category(graph.nodes[node_id].get("category"))
                 for node_id in clique
             }
 
-            if FOUNDATIONAL_CATEGORIES.issubset(clique_categories):
-                # Every node participating in this valid foundational clique gets its counter incremented
+            is_valid = False
+            if "one_piece" in clique_categories:
+                is_valid = ("shoes" in clique_categories)
+            else:
+                is_valid = (len(clique) >= 3 and FOUNDATIONAL_CATEGORIES.issubset(clique_categories))
+
+            if is_valid:
+                # Every node participating in this valid clique gets its counter incremented
                 for node_id in clique:
                     node_clique_counts[str(node_id)] += 1
 
-        # 2. Classify Orphan Items
-        orphan_items: List[OrphanItem] = []
+        # 2. Classify Orphan & Underutilized Bottleneck Items
+        all_item_stats: List[Dict[str, Any]] = []
 
         for node_id, data in graph.nodes(data=True):
             node_str = str(node_id)
@@ -124,32 +130,62 @@ class OrphanDetectionService:
 
             is_low_degree = degree <= 1
             has_no_outfit = valid_cliques == 0
+            is_underutilized = valid_cliques <= 3
 
-            if is_low_degree or has_no_outfit:
-                # Determine specific classification reason
-                if is_low_degree and has_no_outfit:
-                    reason = "isolated_and_no_outfit"
-                elif is_low_degree:
-                    reason = "low_degree"
-                else:
-                    reason = "no_valid_outfit"
+            if is_low_degree and has_no_outfit:
+                reason = "isolated_and_no_outfit"
+            elif is_low_degree:
+                reason = "low_degree"
+            elif has_no_outfit:
+                reason = "no_valid_outfit"
+            elif is_underutilized:
+                reason = "low_utilization"
+            else:
+                reason = "low_utilization"
 
-                orphan = OrphanItem(
-                    item_id=node_str,
-                    name=data.get("name", "Unknown Item"),
-                    category=normalize_category(data.get("category", "tops")),
-                    color_hex=data.get("color_hex", "#000000"),
-                    season=data.get("season", "all_season"),
-                    image_url=data.get("image_url", ""),
-                    degree=degree,
-                    valid_3clique_count=valid_cliques,
-                    orphan_reason=reason,
-                    style_tags=data.get("style_tags", []),
-                )
-                orphan_items.append(orphan)
+            all_item_stats.append({
+                "item_id": node_str,
+                "name": data.get("name", "Unknown Item"),
+                "category": normalize_category(data.get("category", "tops")),
+                "color_hex": data.get("color_hex", "#000000"),
+                "season": data.get("season", "all_season"),
+                "image_url": data.get("image_url", ""),
+                "degree": degree,
+                "valid_3clique_count": valid_cliques,
+                "orphan_reason": reason,
+                "style_tags": data.get("style_tags", []),
+                "is_strict_orphan": (is_low_degree or has_no_outfit or is_underutilized),
+            })
+
+        # Sort all items ascending by valid outfit count then degree (least connected first)
+        all_item_stats.sort(key=lambda x: (x["valid_3clique_count"], x["degree"]))
+
+        # Select items that need completion (strict orphans, or least utilized items in closet up to 8)
+        selected_stats = [it for it in all_item_stats if it["is_strict_orphan"]]
+        if len(selected_stats) < 6:
+            # Supplement with remaining lowest-combination items up to min(8, total_items)
+            for it in all_item_stats:
+                if it not in selected_stats and len(selected_stats) < min(8, total_items):
+                    selected_stats.append(it)
+
+        orphan_items: List[OrphanItem] = [
+            OrphanItem(
+                item_id=st["item_id"],
+                name=st["name"],
+                category=st["category"],
+                color_hex=st["color_hex"],
+                season=st["season"],
+                image_url=st["image_url"],
+                degree=st["degree"],
+                valid_3clique_count=st["valid_3clique_count"],
+                orphan_reason=st["orphan_reason"],
+                style_tags=st["style_tags"],
+            )
+            for st in selected_stats
+        ]
 
         logger.info(
-            f"Orphan Analysis: Identified {len(orphan_items)} orphan items out of {total_items} total items"
+            f"Orphan Analysis: Identified {len(orphan_items)} underutilized/orphan items out of {total_items} total items"
         )
 
         return OrphanAnalysisResult(

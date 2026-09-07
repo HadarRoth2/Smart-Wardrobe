@@ -52,6 +52,14 @@ export function useGapAnalysis(initialParams: GapAnalysisQueryParams = {}) {
     }));
   }, []);
 
+  const updateOrphanFilter = useCallback((orphanId?: string) => {
+    setParams((prev) => ({
+      ...prev,
+      target_orphan_id: orphanId || undefined,
+      page: 1,
+    }));
+  }, []);
+
   const onRefresh = useCallback(() => {
     loadData(true);
   }, [loadData]);
@@ -64,6 +72,7 @@ export function useGapAnalysis(initialParams: GapAnalysisQueryParams = {}) {
     params,
     setParams,
     updateCategoryFilter,
+    updateOrphanFilter,
     updateSorting,
     refetch: loadData,
     onRefresh,

@@ -192,18 +192,24 @@ class IncrementalCliqueSimulator:
 
         # Enumerate cliques in induced subgraph
         for sub_clique in nx.enumerate_all_cliques(induced_subgraph):
-            if len(sub_clique) < required_neighbor_clique_size:
+            if len(sub_clique) < 1:
                 continue
 
             # Full outfit candidate clique: K union {c}
             full_clique_nodes = list(sub_clique) + [cand_id]
 
-            # Category constraint: {tops, bottoms, shoes} must be a subset of the full clique
+            # Category constraint: {tops, bottoms, shoes} OR {one_piece, shoes}
             categories_in_clique = {cand_category} | {
                 normalize_category(graph.nodes[nid].get("category")) for nid in sub_clique
             }
 
-            if FOUNDATIONAL_CATEGORIES.issubset(categories_in_clique):
+            is_valid = False
+            if "one_piece" in categories_in_clique:
+                is_valid = ("shoes" in categories_in_clique)
+            else:
+                is_valid = (len(sub_clique) >= required_neighbor_clique_size and FOUNDATIONAL_CATEGORIES.issubset(categories_in_clique))
+
+            if is_valid:
                 new_cliques.append(full_clique_nodes)
 
                 # Track rescued orphans in this new outfit

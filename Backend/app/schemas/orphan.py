@@ -14,7 +14,7 @@ class OrphanItem(BaseModel):
     image_url: str = Field(..., description="Public image URL of the item")
     degree: int = Field(..., description="Degree / number of compatible neighbors in the wardrobe graph")
     valid_3clique_count: int = Field(..., description="Number of valid {tops, bottoms, shoes} 3-cliques this item belongs to")
-    orphan_reason: Literal["low_degree", "no_valid_outfit", "isolated_and_no_outfit"] = Field(
+    orphan_reason: Literal["low_degree", "no_valid_outfit", "isolated_and_no_outfit", "low_utilization"] = Field(
         ..., description="Specific classification reason why this item is considered an orphan"
     )
     style_tags: List[str] = Field(default_factory=list, description="Style and aesthetic tags")

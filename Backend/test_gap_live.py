@@ -32,19 +32,37 @@ async def main():
             if res.status_code == 200:
                 data = res.json()
                 print(f"Wardrobe Health: {data.get('wardrobe_health')}")
+                orphans = data.get("orphan_items", [])
+                print(f"Detected Orphan Items in Closet ({len(orphans)}):")
+                for o in orphans:
+                    print(f"  - [{o.get('item_id')}] {o.get('name')} ({o.get('category')}): {o.get('valid_3clique_count')} existing looks, reason: {o.get('orphan_reason')}")
+
                 recs = data.get("recommendations", [])
-                print(f"Total Recommendations: {len(recs)} (Total Qualified: {data.get('total_candidates')})")
-                for i, r in enumerate(recs):
-                    print(f"\n[{i+1}] Candidate: {r.get('name')} ({r.get('candidate_id')})")
-                    print(f"    Category: {r.get('master_category')}, Color: {r.get('color_family')}")
-                    print(f"    Image: {r.get('image_url')}")
-                    print(f"    GapScore: {r.get('gap_score')}, DeltaCliques: {r.get('delta_cliques')}, Rescued: {r.get('rescued_orphans_count')}")
-                    outfits = r.get("unlocked_outfits", [])
-                    print(f"    Unlocked Outfits count: {len(outfits)}")
-                    for j, o in enumerate(outfits[:3]):
-                        item_names = [f"{it.get('name')} [{it.get('master_category')}]" for it in o.get('items', [])]
-                        print(f"      Look #{j+1} ({o.get('style_vibe')}): {' + '.join(item_names)}")
-                        print(f"      Look Images: {[it.get('image_url') for it in o.get('items', [])]}")
+                print(f"\nTotal Global Recommendations: {len(recs)} (Total Qualified: {data.get('total_candidates')})")
+                for i, r in enumerate(recs[:3]):
+                    print(f"[{i+1}] Candidate: {r.get('name')} ({r.get('candidate_id')}) - Score: {r.get('gap_score')}, Unlocked: {len(r.get('unlocked_outfits', []))}")
+
+                # Test Targeted Rescue for first orphan
+                if orphans:
+                    target_orphan = orphans[0]
+                    target_id = target_orphan.get("item_id")
+                    print(f"\n==========================================")
+                    print(f"Testing TARGETED RESCUE for orphan: {target_orphan.get('name')} (ID: {target_id})")
+                    print(f"==========================================")
+                    res_targeted = await ac.get(f"/api/wardrobe/gap-analysis?target_orphan_id={target_id}&page_size=5")
+                    print(f"Targeted API Response Status: {res_targeted.status_code}")
+                    if res_targeted.status_code == 200:
+                        t_data = res_targeted.json()
+                        t_recs = t_data.get("recommendations", [])
+                        print(f"Found {len(t_recs)} targeted rescue candidates for {target_orphan.get('name')}:")
+                        for idx, tr in enumerate(t_recs):
+                            print(f"\n  [{idx+1}] Candidate: {tr.get('name')} ({tr.get('master_category')})")
+                            print(f"      Delta Looks for this orphan: {tr.get('delta_cliques')}")
+                            t_outfits = tr.get("unlocked_outfits", [])
+                            print(f"      Unlocked Outfits count: {len(t_outfits)}")
+                            for k, lo in enumerate(t_outfits[:2]):
+                                piece_desc = [f"{p.get('name')} {'[TARGET ORPHAN]' if p.get('id') == target_id else ('[CANDIDATE]' if p.get('is_candidate') else '')}" for p in lo.get('items', [])]
+                                print(f"        Look #{k+1} ({lo.get('style_vibe')}): {' + '.join(piece_desc)}")
             else:
                 print("Error:", res.text)
     finally:

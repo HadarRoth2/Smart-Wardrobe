@@ -15,6 +15,7 @@ import { colors } from '@/constants/colors';
 import { useGapAnalysis } from '@/hooks/useGapAnalysis';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
+import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
 import { RecommendedAdditionOut } from '@/services/gapAnalysisApi';
 
 const CATEGORY_TABS = [
@@ -39,6 +40,7 @@ export default function AnalyticsScreen() {
     error,
     params,
     updateCategoryFilter,
+    updateOrphanFilter,
     updateSorting,
     onRefresh,
   } = useGapAnalysis({ sort_by: 'gap_score', page_size: 10 });
@@ -65,6 +67,10 @@ export default function AnalyticsScreen() {
     setActivePreviewItem(null);
   };
 
+  const selectedOrphanItem = data?.orphan_items?.find(
+    (o) => o.item_id === params.target_orphan_id
+  );
+
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -89,8 +95,16 @@ export default function AnalyticsScreen() {
             />
           }
         >
-          {/* Category Filter Tabs */}
+          {/* Section 1: Wardrobe Gaps & Orphan Carousel (Option 1) */}
+          {data?.orphan_items && data.orphan_items.length > 0 && (
+            <OrphanSelectorCarousel
+              orphans={data.orphan_items}
+              selectedOrphanId={params.target_orphan_id}
+              onSelectOrphan={updateOrphanFilter}
+            />
+          )}
 
+          {/* Category Filter Tabs */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -164,10 +178,30 @@ export default function AnalyticsScreen() {
           {!loading && data && data.recommendations.length > 0 ? (
             <View style={styles.feedContainer}>
               <View style={styles.feedHeader}>
-                <Text style={styles.feedCountText}>
-                  נמצאו {data.total_candidates} פריטים מומלצים
-                </Text>
-                <Text style={styles.feedTitle}>הפריטים בעלי התשואה הגבוהה ביותר</Text>
+                {selectedOrphanItem ? (
+                  <View style={styles.targetedHeaderContainer}>
+                    <View style={styles.targetedHeaderPill}>
+                      <Ionicons name="filter" size={13} color={colors.primary} />
+                      <Text style={styles.targetedHeaderText}>
+                        5 פריטים משלימים מובילים עבור: {selectedOrphanItem.name}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.clearTargetedButton}
+                      onPress={() => updateOrphanFilter(undefined)}
+                    >
+                      <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
+                      <Text style={styles.clearTargetedText}>איפוס סינון</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.feedCountText}>
+                      נמצאו {data.total_candidates} פריטים מומלצים
+                    </Text>
+                    <Text style={styles.feedTitle}>הפריטים בעלי התשואה הגבוהה ביותר</Text>
+                  </>
+                )}
               </View>
 
               {data.recommendations.map((item) => (
@@ -352,6 +386,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 12,
     alignItems: 'flex-end',
+  },
+  targetedHeaderContainer: {
+    width: '100%',
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  targetedHeaderPill: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  targetedHeaderText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    textAlign: 'right',
+  },
+  clearTargetedButton: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  clearTargetedText: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '600',
   },
   feedTitle: {
     fontSize: 16,

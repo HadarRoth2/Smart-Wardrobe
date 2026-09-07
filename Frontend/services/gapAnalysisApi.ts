@@ -65,6 +65,19 @@ export interface RecommendedAdditionOut {
   explanation?: RecommendationExplanation | null;
 }
 
+export interface OrphanItem {
+  item_id: string;
+  name: string;
+  category: string;
+  color_hex: string;
+  season?: string;
+  image_url: string;
+  degree: number;
+  valid_3clique_count: number;
+  orphan_reason: 'low_degree' | 'no_valid_outfit' | 'isolated_and_no_outfit';
+  style_tags?: string[];
+}
+
 export interface WardrobeHealthSummary {
   total_owned_items: number;
   total_existing_outfits: number;
@@ -74,6 +87,7 @@ export interface WardrobeHealthSummary {
 
 export interface GapAnalysisResponse {
   wardrobe_health: WardrobeHealthSummary;
+  orphan_items?: OrphanItem[];
   page: number;
   page_size: number;
   total_candidates: number;
@@ -84,6 +98,7 @@ export interface GapAnalysisResponse {
 export interface GapAnalysisQueryParams {
   season?: string;
   target_category?: string;
+  target_orphan_id?: string;
   sort_by?: 'gap_score' | 'delta_cliques' | 'rescued_orphans';
   order?: 'desc' | 'asc';
   page?: number;
@@ -100,6 +115,7 @@ export async function fetchGapAnalysis(
 
   if (params.season) queryParts.push(`season=${encodeURIComponent(params.season)}`);
   if (params.target_category) queryParts.push(`target_category=${encodeURIComponent(params.target_category)}`);
+  if (params.target_orphan_id) queryParts.push(`target_orphan_id=${encodeURIComponent(params.target_orphan_id)}`);
   if (params.sort_by) queryParts.push(`sort_by=${encodeURIComponent(params.sort_by)}`);
   if (params.order) queryParts.push(`order=${encodeURIComponent(params.order)}`);
   if (params.page !== undefined) queryParts.push(`page=${params.page}`);

@@ -83,6 +83,7 @@ class GapAnalysisResponse(BaseModel):
     Production-ready response schema for GET /api/wardrobe/gap-analysis.
     """
     wardrobe_health: WardrobeHealthSummary = Field(..., description="Current closet health and balance metrics")
+    orphan_items: List[OrphanItem] = Field(default_factory=list, description="List of detected orphan/bottleneck closet items")
     page: int = Field(default=1, ge=1, description="Current page number")
     page_size: int = Field(default=5, ge=1, le=20, description="Number of recommendations per page")
     total_candidates: int = Field(..., description="Total qualified recommendations evaluated")
