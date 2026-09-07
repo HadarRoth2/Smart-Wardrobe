@@ -16,14 +16,26 @@ class GapScoringWeights(BaseModel):
 
 class OwnedItemPreview(BaseModel):
     """
-    Preview of an existing item in the user's closet that forms a new outfit with the recommended item.
+    Preview of an existing or candidate item in an unlocked outfit.
     """
     id: str = Field(..., description="Item UUID string")
-    name: str = Field(..., description="Display name of the owned item")
+    name: str = Field(..., description="Display name of the item")
     master_category: str = Field(..., description="Category (tops, bottoms, shoes, etc.)")
     color_family: str = Field(default="neutral", description="Color family or hex code")
-    image_url: Optional[str] = Field(default=None, description="Image URL of the owned item")
+    image_url: Optional[str] = Field(default=None, description="Image URL of the item")
     is_rescued_orphan: bool = Field(default=False, description="True if this item was an orphan rescued by the candidate")
+    is_candidate: bool = Field(default=False, description="True if this item is the new candidate shopping item")
+
+
+class UnlockedOutfit(BaseModel):
+    """
+    Complete cohesive outfit unlocked by combining the candidate piece with existing closet items.
+    """
+    id: str = Field(..., description="Unique outfit identifier")
+    items: List[OwnedItemPreview] = Field(..., description="List of items forming this complete look")
+    rescued_orphan_count: int = Field(default=0, description="Count of rescued orphan pieces in this look")
+    has_rescued_orphan: bool = Field(default=False, description="Whether this look rescues at least one dormant orphan piece")
+    style_vibe: str = Field(default="לוק משלים מדויק", description="Hebrew style vibe tag for the look")
 
 
 class RecommendationExplanation(BaseModel):
@@ -50,6 +62,7 @@ class RecommendedAdditionOut(BaseModel):
     delta_cliques: int = Field(..., description="Number of newly unlocked complete outfits (Delta Cliques)")
     rescued_orphans_count: int = Field(..., description="Total count of distinct orphan items unlocked")
     completed_existing_items: List[OwnedItemPreview] = Field(default_factory=list, description="Existing closet items paired in new outfits")
+    unlocked_outfits: List[UnlockedOutfit] = Field(default_factory=list, description="Full complete outfits unlocked by this candidate")
     projected_outfit_combinations_count: int = Field(..., description="Total projected new outfit combinations")
     explanation: Optional[RecommendationExplanation] = Field(default=None, description="Persuasive AI-generated Hebrew styling explanation")
 

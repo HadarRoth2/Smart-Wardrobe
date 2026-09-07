@@ -92,20 +92,23 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.rescuedList}
           >
-            {rescuedItems.map((owned) => (
-              <View key={owned.id} style={styles.rescuedChip}>
-                {owned.image_url ? (
-                  <Image source={{ uri: owned.image_url }} style={styles.rescuedThumb} />
-                ) : (
-                  <View style={[styles.rescuedThumb, styles.rescuedThumbPlaceholder]}>
-                    <Ionicons name="shirt-outline" size={12} color={colors.textSecondary} />
-                  </View>
-                )}
-                <Text style={styles.rescuedName} numberOfLines={1}>
-                  {owned.name}
-                </Text>
-              </View>
-            ))}
+            {rescuedItems.map((owned) => {
+              const resolvedThumb = resolveImageUrl(owned.image_url);
+              return (
+                <View key={owned.id} style={styles.rescuedChip}>
+                  {resolvedThumb ? (
+                    <Image source={{ uri: resolvedThumb }} style={styles.rescuedThumb} />
+                  ) : (
+                    <View style={[styles.rescuedThumb, styles.rescuedThumbPlaceholder]}>
+                      <Ionicons name="shirt-outline" size={12} color={colors.textSecondary} />
+                    </View>
+                  )}
+                  <Text style={styles.rescuedName} numberOfLines={1}>
+                    {owned.name}
+                  </Text>
+                </View>
+              );
+            })}
           </ScrollView>
         </View>
       )}

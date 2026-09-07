@@ -24,6 +24,15 @@ export interface OwnedItemPreview {
   color_family: string;
   image_url?: string | null;
   is_rescued_orphan: boolean;
+  is_candidate?: boolean;
+}
+
+export interface UnlockedOutfit {
+  id: string;
+  items: OwnedItemPreview[];
+  rescued_orphan_count: number;
+  has_rescued_orphan: boolean;
+  style_vibe?: string;
 }
 
 export interface RecommendedAdditionOut {
@@ -38,6 +47,7 @@ export interface RecommendedAdditionOut {
   delta_cliques: number;
   rescued_orphans_count: number;
   completed_existing_items: OwnedItemPreview[];
+  unlocked_outfits?: UnlockedOutfit[];
   projected_outfit_combinations_count: number;
   explanation?: RecommendationExplanation | null;
 }

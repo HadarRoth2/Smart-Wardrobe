@@ -14,8 +14,11 @@ import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
 import {
   RecommendedAdditionOut,
+  OwnedItemPreview,
+  UnlockedOutfit,
   formatCategoryHebrew,
   formatColorHebrew,
+  resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
 interface OutfitPreviewModalProps {
@@ -36,6 +39,71 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
     onClose();
   };
 
+  const resolvedCandidateImage = resolveImageUrl(item.image_url);
+  const unlockedOutfits: UnlockedOutfit[] = item.unlocked_outfits || [];
+
+  const renderOutfitPiece = (piece: OwnedItemPreview, isHeroPiece: boolean = false) => {
+    const resolvedImg = resolveImageUrl(piece.image_url);
+    const isCandidatePiece = piece.is_candidate || piece.id === item.candidate_id || isHeroPiece;
+
+    return (
+      <View
+        key={piece.id}
+        style={[
+          styles.pieceSlotCard,
+          isCandidatePiece && styles.candidateSlotCard,
+          piece.is_rescued_orphan && styles.rescuedSlotCard,
+        ]}
+      >
+        {/* Status Tag Badge */}
+        {isCandidatePiece ? (
+          <View style={styles.candidateBadgePill}>
+            <Ionicons name="sparkles" size={9} color="#FFF" style={{ marginLeft: 2 }} />
+            <Text style={styles.candidateBadgeText}>פריט קנייה</Text>
+          </View>
+        ) : piece.is_rescued_orphan ? (
+          <View style={styles.rescuedBadgePill}>
+            <Ionicons name="heart" size={9} color="#FFF" style={{ marginLeft: 2 }} />
+            <Text style={styles.rescuedBadgeText}>ניצל בארון!</Text>
+          </View>
+        ) : (
+          <View style={styles.ownedBadgePill}>
+            <Text style={styles.ownedBadgeText}>מהארון שלך</Text>
+          </View>
+        )}
+
+        {/* Garment Image Box */}
+        <View style={styles.pieceImageWrapper}>
+          {resolvedImg ? (
+            <Image
+              source={{ uri: resolvedImg }}
+              style={styles.pieceImage}
+              contentFit="contain"
+              transition={150}
+            />
+          ) : (
+            <View style={styles.pieceImagePlaceholder}>
+              <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
+            </View>
+          )}
+
+          {/* Color Indicator */}
+          {piece.color_family && piece.color_family.startsWith('#') ? (
+            <View style={[styles.colorDot, { backgroundColor: piece.color_family }]} />
+          ) : null}
+        </View>
+
+        {/* Garment Label & Category */}
+        <Text style={styles.pieceName} numberOfLines={1}>
+          {piece.name}
+        </Text>
+        <Text style={styles.pieceCategory} numberOfLines={1}>
+          {formatCategoryHebrew(piece.master_category)}
+        </Text>
+      </View>
+    );
+  };
+
   return (
     <Modal
       visible={visible}
@@ -53,7 +121,10 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
           <View style={{ width: 40 }} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Key Candidate Piece Showcase */}
           <View style={styles.keyPieceCard}>
             <View style={styles.keyPieceBadge}>
@@ -63,8 +134,12 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
             <View style={styles.keyPieceRow}>
               <View style={styles.keyImageWrapper}>
-                {item.image_url ? (
-                  <Image source={{ uri: item.image_url }} style={styles.keyImage} contentFit="cover" />
+                {resolvedCandidateImage ? (
+                  <Image
+                    source={{ uri: resolvedCandidateImage }}
+                    style={styles.keyImage}
+                    contentFit="contain"
+                  />
                 ) : (
                   <View style={styles.keyImagePlaceholder}>
                     <Ionicons name="shirt-outline" size={32} color={colors.textSecondary} />
@@ -79,63 +154,98 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                 </Text>
                 <View style={styles.gainStatRow}>
                   <Text style={styles.gainStatText}>
-                    פותח <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> שילובים שלמים
+                    פותח <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> שילובים שלמים חדשים
                   </Text>
                 </View>
               </View>
             </View>
           </View>
 
-          {/* Section: Existing Items Unlocked */}
+          {/* Section: Full Outfits Unlocked */}
           <View style={styles.sectionHeader}>
-            <Ionicons name="sparkles" size={18} color={colors.primary} />
+            <Ionicons name="layers-outline" size={18} color={colors.primary} />
             <Text style={styles.sectionTitle}>
-              פריטים מהארון שלך שמתחברים ללוק שלם:
+              הלוקים המלאים שנבנים עם פריטי הארון שלך:
             </Text>
           </View>
 
-          {/* Grid/List of Connected Closet Items */}
-          <View style={styles.connectedGrid}>
-            {item.completed_existing_items.map((owned) => (
-              <View
-                key={owned.id}
-                style={[
-                  styles.connectedItemCard,
-                  owned.is_rescued_orphan && styles.rescuedBorder,
-                ]}
-              >
-                {/* Rescued Orphan Badge */}
-                {owned.is_rescued_orphan && (
-                  <View style={styles.rescuedPill}>
-                    <Ionicons name="heart" size={10} color="#FFF" style={{ marginLeft: 3 }} />
-                    <Text style={styles.rescuedPillText}>ניצל בארון!</Text>
-                  </View>
-                )}
+          {/* Render Full Outfit Cards */}
+          {unlockedOutfits.length > 0 ? (
+            <View style={styles.outfitsList}>
+              {unlockedOutfits.map((outfit, index) => (
+                <View key={outfit.id || index} style={styles.outfitCard}>
+                  {/* Outfit Card Header */}
+                  <View style={styles.outfitCardHeader}>
+                    <View style={styles.outfitIndexBadge}>
+                      <Text style={styles.outfitIndexText}>לוק #{index + 1}</Text>
+                    </View>
 
-                <View style={styles.itemImageContainer}>
-                  {owned.image_url ? (
-                    <Image source={{ uri: owned.image_url }} style={styles.itemImage} contentFit="cover" />
-                  ) : (
-                    <View style={styles.itemImagePlaceholder}>
-                      <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
+                    {outfit.has_rescued_orphan ? (
+                      <View style={styles.rescueHighlightBadge}>
+                        <Ionicons name="sparkles" size={12} color="#B45309" style={{ marginLeft: 3 }} />
+                        <Text style={styles.rescueHighlightText}>מחבר פריט תקוע מהארון</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.vibeHighlightBadge}>
+                        <Ionicons name="checkmark-circle-outline" size={12} color={colors.primary} style={{ marginLeft: 3 }} />
+                        <Text style={styles.vibeHighlightText}>שילוב מושלם</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Garments Collage Row */}
+                  <View style={styles.piecesRow}>
+                    {outfit.items.map((piece) => renderOutfitPiece(piece))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            /* Fallback Grid of Individual Connected Closet Items */
+            <View style={styles.connectedGrid}>
+              {item.completed_existing_items.map((owned) => (
+                <View
+                  key={owned.id}
+                  style={[
+                    styles.connectedItemCard,
+                    owned.is_rescued_orphan && styles.rescuedBorder,
+                  ]}
+                >
+                  {owned.is_rescued_orphan && (
+                    <View style={styles.rescuedPill}>
+                      <Ionicons name="heart" size={10} color="#FFF" style={{ marginLeft: 3 }} />
+                      <Text style={styles.rescuedPillText}>ניצל בארון!</Text>
                     </View>
                   )}
+
+                  <View style={styles.itemImageContainer}>
+                    {resolveImageUrl(owned.image_url) ? (
+                      <Image
+                        source={{ uri: resolveImageUrl(owned.image_url)! }}
+                        style={styles.itemImage}
+                        contentFit="contain"
+                      />
+                    ) : (
+                      <View style={styles.itemImagePlaceholder}>
+                        <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
+                      </View>
+                    )}
+                  </View>
+
+                  <Text style={styles.itemName} numberOfLines={1}>
+                    {owned.name}
+                  </Text>
+                  <Text style={styles.itemCategory}>{formatCategoryHebrew(owned.master_category)}</Text>
                 </View>
+              ))}
+            </View>
+          )}
 
-                <Text style={styles.itemName} numberOfLines={1}>
-                  {owned.name}
-                </Text>
-                <Text style={styles.itemCategory}>{formatCategoryHebrew(owned.master_category)}</Text>
-              </View>
-            ))}
-          </View>
-
-
-          {/* How It Works Rationale */}
+          {/* Styling Rationale Note */}
           <View style={styles.valueSummaryBox}>
             <Ionicons name="bulb-outline" size={20} color={colors.primary} style={styles.bulbIcon} />
             <Text style={styles.valueSummaryText}>
-              בזכות התאמה בהרמוניית צבעים, פאטרנים וגזרות, הוספת הפריט הזה משלימה את הפריטים הבודדים שהיו תקועים בארון ומאפשרת לך ללבוש אותם בביטחון.
+              בזכות התאמה בהרמוניית צבעים, גזרות ופלטה סגנונית, הוספת הפריט הזה מחברת את כל הפריטים הבודדים שהיו תקועים בארון ומאפשרת לך ללבוש אותם בלוקים מלאים בביטחון.
             </Text>
           </View>
         </ScrollView>
@@ -147,7 +257,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F8FAFC',
   },
   modalHeader: {
     flexDirection: 'row-reverse',
@@ -172,11 +282,11 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   keyPieceCard: {
-    backgroundColor: colors.card,
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 16,
     marginBottom: 20,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: 'rgba(124, 58, 237, 0.25)',
     shadowColor: colors.secondary,
     shadowOffset: { width: 0, height: 4 },
@@ -205,16 +315,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   keyImageWrapper: {
-    width: 80,
-    height: 95,
+    width: 85,
+    height: 100,
     borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
     marginLeft: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   keyImage: {
-    width: '100%',
-    height: '100%',
+    width: '90%',
+    height: '90%',
   },
   keyImagePlaceholder: {
     width: '100%',
@@ -241,8 +355,8 @@ const styles = StyleSheet.create({
   },
   gainStatRow: {
     backgroundColor: 'rgba(124, 58, 237, 0.08)',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
     borderRadius: 8,
   },
   gainStatText: {
@@ -252,7 +366,7 @@ const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   sectionTitle: {
     fontSize: 15,
@@ -260,6 +374,188 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     marginRight: 6,
     textAlign: 'right',
+  },
+  outfitsList: {
+    gap: 16,
+    marginBottom: 20,
+  },
+  outfitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  outfitCardHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  outfitIndexBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  outfitIndexText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  rescueHighlightBadge: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  rescueHighlightText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  vibeHighlightBadge: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  vibeHighlightText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  piecesRow: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pieceSlotCard: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    position: 'relative',
+  },
+  candidateSlotCard: {
+    borderColor: 'rgba(124, 58, 237, 0.4)',
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(124, 58, 237, 0.02)',
+  },
+  rescuedSlotCard: {
+    borderColor: 'rgba(245, 158, 11, 0.5)',
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(245, 158, 11, 0.03)',
+  },
+  candidateBadgePill: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    zIndex: 10,
+    backgroundColor: colors.secondary,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingVertical: 1,
+    paddingHorizontal: 4,
+    borderRadius: 6,
+  },
+  candidateBadgeText: {
+    color: '#FFF',
+    fontSize: 8,
+    fontWeight: '700',
+  },
+  rescuedBadgePill: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    zIndex: 10,
+    backgroundColor: colors.warning,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingVertical: 1,
+    paddingHorizontal: 4,
+    borderRadius: 6,
+  },
+  rescuedBadgeText: {
+    color: '#FFF',
+    fontSize: 8,
+    fontWeight: '700',
+  },
+  ownedBadgePill: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    zIndex: 10,
+    backgroundColor: '#E2E8F0',
+    paddingVertical: 1,
+    paddingHorizontal: 4,
+    borderRadius: 6,
+  },
+  ownedBadgeText: {
+    color: '#475569',
+    fontSize: 8,
+    fontWeight: '600',
+  },
+  pieceImageWrapper: {
+    width: '100%',
+    height: 85,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    marginBottom: 6,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  pieceImage: {
+    width: '90%',
+    height: '90%',
+  },
+  pieceImagePlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  colorDot: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  pieceName: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 2,
+    width: '100%',
+  },
+  pieceCategory: {
+    fontSize: 9,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    width: '100%',
   },
   connectedGrid: {
     flexDirection: 'row-reverse',
@@ -269,7 +565,7 @@ const styles = StyleSheet.create({
   },
   connectedItemCard: {
     width: '48%',
-    backgroundColor: colors.card,
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 10,
     alignItems: 'center',
@@ -304,7 +600,7 @@ const styles = StyleSheet.create({
     height: 70,
     borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     marginBottom: 8,
     marginTop: 6,
   },

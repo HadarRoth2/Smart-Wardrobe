@@ -23,6 +23,7 @@ from app.schemas.gap_analysis import (
     WardrobeHealthSummary,
     RecommendedAdditionOut,
     OwnedItemPreview,
+    UnlockedOutfit,
     GapScoringWeights,
 )
 
@@ -180,7 +181,7 @@ async def get_wardrobe_gap_analysis(
             weights=weights,
         )
 
-        # Build preview of completed existing items from new cliques
+        # Build preview of completed existing items and structured unlocked outfits
         paired_node_ids: Set[str] = set()
         for clq in sim_res.new_cliques:
             for nid in clq:
@@ -199,8 +200,75 @@ async def get_wardrobe_gap_analysis(
                         color_family=owned_it.color_hex or "neutral",
                         image_url=owned_it.image_url,
                         is_rescued_orphan=(nid in orphan_ids_set),
+                        is_candidate=False,
                     )
                 )
+
+        # Helper to sort items inside outfit by natural dressing order
+        def get_cat_sort_order(cat_name: str) -> int:
+            c = (cat_name or "").lower()
+            if "top" in c or "shirt" in c or "blouse" in c or "tank" in c:
+                return 1
+            if "one_piece" in c or "dress" in c or "jumpsuit" in c:
+                return 1
+            if "bottom" in c or "pant" in c or "skirt" in c or "jean" in c or "trouser" in c or "short" in c:
+                return 2
+            if "shoe" in c or "boot" in c or "sneaker" in c or "heel" in c or "sandal" in c or "footwear" in c:
+                return 3
+            if "outer" in c or "jacket" in c or "coat" in c or "blazer" in c or "cardigan" in c:
+                return 4
+            return 5
+
+        # Construct full UnlockedOutfit objects
+        unlocked_outfits: List[UnlockedOutfit] = []
+        cand_preview_item = OwnedItemPreview(
+            id=str(cand.id),
+            name=cand.name,
+            master_category=cand.master_category,
+            color_family=cand.color_family,
+            image_url=cand.image_url,
+            is_rescued_orphan=False,
+            is_candidate=True,
+        )
+
+        for clq_index, clq in enumerate(sim_res.new_cliques):
+            outfit_pieces: List[OwnedItemPreview] = [cand_preview_item]
+            rescued_in_outfit = 0
+
+            for nid in clq:
+                if nid != str(cand.id):
+                    owned_it = closet_items_map.get(nid)
+                    if owned_it:
+                        is_orphan = (nid in orphan_ids_set)
+                        if is_orphan:
+                            rescued_in_outfit += 1
+                        outfit_pieces.append(
+                            OwnedItemPreview(
+                                id=nid,
+                                name=owned_it.name,
+                                master_category=owned_it.category,
+                                color_family=owned_it.color_hex or "neutral",
+                                image_url=owned_it.image_url,
+                                is_rescued_orphan=is_orphan,
+                                is_candidate=False,
+                            )
+                        )
+
+            outfit_pieces.sort(key=lambda p: get_cat_sort_order(p.master_category))
+            vibe_text = "מחבר פריט תקוע מהארון ✨" if rescued_in_outfit > 0 else "שילוב חדש מושלם 👌"
+
+            unlocked_outfits.append(
+                UnlockedOutfit(
+                    id=f"clq_{cand.id}_{clq_index}",
+                    items=outfit_pieces,
+                    rescued_orphan_count=rescued_in_outfit,
+                    has_rescued_orphan=(rescued_in_outfit > 0),
+                    style_vibe=vibe_text,
+                )
+            )
+
+        # Sort outfits so that looks rescuing orphans appear first
+        unlocked_outfits.sort(key=lambda o: (o.has_rescued_orphan, o.rescued_orphan_count), reverse=True)
 
         rec_out = RecommendedAdditionOut(
             candidate_id=str(cand.id),
@@ -214,6 +282,7 @@ async def get_wardrobe_gap_analysis(
             delta_cliques=sim_res.delta_clique_count,
             rescued_orphans_count=sim_res.rescued_orphan_count,
             completed_existing_items=completed_items,
+            unlocked_outfits=unlocked_outfits[:12],
             projected_outfit_combinations_count=sim_res.delta_clique_count,
         )
         evaluated_recommendations.append(rec_out)
