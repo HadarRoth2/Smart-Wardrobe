@@ -12,7 +12,8 @@ import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
 import {
   OrphanItem,
-  formatCategoryHebrew,
+  Language,
+  formatCategory,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -20,12 +21,14 @@ interface OrphanSelectorCarouselProps {
   orphans: OrphanItem[];
   selectedOrphanId?: string;
   onSelectOrphan: (orphanId?: string) => void;
+  lang?: Language;
 }
 
 export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
   orphans,
   selectedOrphanId,
   onSelectOrphan,
+  lang = 'en',
 }) => {
   if (!orphans || orphans.length === 0) return null;
 
@@ -35,22 +38,32 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
   };
 
   const isAllSelected = !selectedOrphanId;
+  const isHe = lang === 'he';
+
+  const formatOutfitCount = (count: number) => {
+    if (isHe) {
+      return count === 0 ? '0 לוקים' : `${count} לוק`;
+    }
+    return count === 0 ? '0 outfits' : count === 1 ? '1 outfit' : `${count} outfits`;
+  };
 
   return (
     <View style={styles.container}>
       {/* Clean Header */}
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, isHe && styles.rowReverse]}>
+        <Text style={styles.title}>
+          {isHe ? 'פריטים ללא שילובים' : 'Underutilized Pieces'}
+        </Text>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{orphans.length}</Text>
         </View>
-        <Text style={styles.title}>פריטים ללא שילובים</Text>
       </View>
 
       {/* Horizontal Carousel */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, isHe && styles.rowReverse]}
       >
         {/* 'All Closet' Reset Card */}
         <TouchableOpacity
@@ -69,7 +82,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
             />
           </View>
           <Text style={[styles.allCardTitle, isAllSelected && styles.allCardTitleSelected]}>
-            הכל
+            {isHe ? 'הכל' : 'All'}
           </Text>
         </TouchableOpacity>
 
@@ -89,7 +102,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
               activeOpacity={0.7}
             >
               {isSelected && (
-                <View style={styles.selectedCheckmark}>
+                <View style={[styles.selectedCheckmark, isHe ? { right: 4 } : { left: 4 }]}>
                   <Ionicons name="checkmark" size={10} color="#FFF" />
                 </View>
               )}
@@ -112,7 +125,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
                 {/* Status Pill Badge */}
                 <View style={[styles.statusPill, orphan.valid_3clique_count > 0 && styles.statusPillWarn]}>
                   <Text style={styles.statusPillText}>
-                    {orphan.valid_3clique_count === 0 ? '0 לוקים' : `${orphan.valid_3clique_count} לוק`}
+                    {formatOutfitCount(orphan.valid_3clique_count)}
                   </Text>
                 </View>
               </View>
@@ -122,7 +135,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
                 {orphan.name}
               </Text>
               <Text style={styles.itemCategory} numberOfLines={1}>
-                {formatCategoryHebrew(orphan.category)}
+                {formatCategory(orphan.category, lang)}
               </Text>
             </TouchableOpacity>
           );
@@ -142,17 +155,19 @@ const styles = StyleSheet.create({
     borderColor: '#F3F4F6',
   },
   headerRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     marginBottom: 8,
   },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
   title: {
     fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary || '#1F2937',
-    textAlign: 'right',
   },
   badge: {
     backgroundColor: '#FEE2E2',
@@ -166,7 +181,7 @@ const styles = StyleSheet.create({
     color: '#DC2626',
   },
   scrollContent: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     paddingHorizontal: 16,
     gap: 8,
   },
@@ -225,7 +240,6 @@ const styles = StyleSheet.create({
   selectedCheckmark: {
     position: 'absolute',
     top: 4,
-    right: 4,
     zIndex: 10,
     width: 16,
     height: 16,

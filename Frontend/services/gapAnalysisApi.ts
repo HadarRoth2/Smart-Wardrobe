@@ -142,49 +142,87 @@ export async function fetchGapAnalysis(
   return response.json();
 }
 
+export type Language = 'en' | 'he';
+
 /**
- * Format category keys to clean Hebrew display labels
+ * Format category keys to clean display labels in English or Hebrew
  */
-export function formatCategoryHebrew(cat?: string | null): string {
+export function formatCategory(cat?: string | null, lang: Language = 'en'): string {
   if (!cat) return '';
-  const map: Record<string, string> = {
-    tops: 'חולצות וטופים',
-    bottoms: 'מכנסיים וחצאיות',
-    shoes: 'נעליים',
-    outerwear: 'עליוניות ומעילים',
-    one_piece: 'שמלות ואוברולים',
-    dresses: 'שמלות',
-    accessories: 'אקססוריז',
-    bags: 'תיקים',
+  const lower = cat.toLowerCase();
+
+  if (lang === 'he') {
+    const mapHe: Record<string, string> = {
+      tops: 'חולצות',
+      bottoms: 'מכנסיים',
+      shoes: 'נעליים',
+      outerwear: 'עליוניות',
+      one_piece: 'שמלות',
+      dresses: 'שמלות',
+      accessories: 'אקססוריז',
+      bags: 'תיקים',
+    };
+    return mapHe[lower] || cat;
+  }
+
+  const mapEn: Record<string, string> = {
+    tops: 'Tops',
+    bottoms: 'Bottoms',
+    shoes: 'Shoes',
+    outerwear: 'Outerwear',
+    one_piece: 'Dresses',
+    dresses: 'Dresses',
+    accessories: 'Accessories',
+    bags: 'Bags',
   };
-  return map[cat.toLowerCase()] || cat;
+  return mapEn[lower] || (cat.charAt(0).toUpperCase() + cat.slice(1));
 }
 
 /**
- * Format color family names to clean Hebrew display labels
+ * Format category keys to clean Hebrew display labels (backward compatibility)
+ */
+export function formatCategoryHebrew(cat?: string | null): string {
+  return formatCategory(cat, 'he');
+}
+
+/**
+ * Format color family names to clean display labels in English or Hebrew
+ */
+export function formatColor(col?: string | null, lang: Language = 'en'): string {
+  if (!col) return '';
+  const lower = col.toLowerCase();
+
+  if (lang === 'he') {
+    const mapHe: Record<string, string> = {
+      white: 'לבן',
+      black: 'שחור',
+      blue: 'כחול',
+      navy: 'כחול נייבי',
+      beige: 'בז׳',
+      cream: 'שמנת',
+      gray: 'אפור',
+      grey: 'אפור',
+      olive: 'ירוק זית',
+      green: 'ירוק',
+      brown: 'חום',
+      camel: 'קאמל',
+      red: 'אדום',
+      pink: 'ורוד',
+      yellow: 'צהוב',
+      purple: 'סגול',
+      orange: 'כתום',
+      neutral: 'ניטרלי',
+    };
+    return mapHe[lower] || col;
+  }
+
+  return col.charAt(0).toUpperCase() + col.slice(1);
+}
+
+/**
+ * Format color family names to clean Hebrew display labels (backward compatibility)
  */
 export function formatColorHebrew(col?: string | null): string {
-  if (!col) return '';
-  const map: Record<string, string> = {
-    white: 'לבן',
-    black: 'שחור',
-    blue: 'כחול',
-    navy: 'כחול נייבי',
-    beige: 'בז׳',
-    cream: 'שמנת',
-    gray: 'אפור',
-    grey: 'אפור',
-    olive: 'ירוק זית',
-    green: 'ירוק',
-    brown: 'חום',
-    camel: 'קאמל',
-    red: 'אדום',
-    pink: 'ורוד',
-    yellow: 'צהוב',
-    purple: 'סגול',
-    orange: 'כתום',
-    neutral: 'ניטרלי',
-  };
-  return map[col.toLowerCase()] || col;
+  return formatColor(col, 'he');
 }
 

@@ -16,8 +16,9 @@ import {
   RecommendedAdditionOut,
   OwnedItemPreview,
   UnlockedOutfit,
-  formatCategoryHebrew,
-  formatColorHebrew,
+  Language,
+  formatCategory,
+  formatColor,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -25,12 +26,14 @@ interface OutfitPreviewModalProps {
   visible: boolean;
   item: RecommendedAdditionOut | null;
   onClose: () => void;
+  lang?: Language;
 }
 
 export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
   visible,
   item,
   onClose,
+  lang = 'en',
 }) => {
   if (!item) return null;
 
@@ -41,6 +44,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
   const resolvedCandidateImage = resolveImageUrl(item.image_url);
   const unlockedOutfits: UnlockedOutfit[] = item.unlocked_outfits || [];
+  const isHe = lang === 'he';
 
   const renderOutfitPiece = (piece: OwnedItemPreview, isHeroPiece: boolean = false) => {
     const resolvedImg = resolveImageUrl(piece.image_url);
@@ -57,18 +61,18 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
       >
         {/* Status Tag Badge */}
         {isCandidatePiece ? (
-          <View style={styles.candidateBadgePill}>
-            <Ionicons name="sparkles" size={9} color="#FFF" style={{ marginLeft: 2 }} />
-            <Text style={styles.candidateBadgeText}>פריט קנייה</Text>
+          <View style={[styles.candidateBadgePill, isHe && styles.rowReverse]}>
+            <Ionicons name="sparkles" size={9} color="#FFF" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
+            <Text style={styles.candidateBadgeText}>{isHe ? 'פריט קנייה' : 'Shopping Pick'}</Text>
           </View>
         ) : piece.is_rescued_orphan ? (
-          <View style={styles.rescuedBadgePill}>
-            <Ionicons name="heart" size={9} color="#FFF" style={{ marginLeft: 2 }} />
-            <Text style={styles.rescuedBadgeText}>ניצל בארון!</Text>
+          <View style={[styles.rescuedBadgePill, isHe && styles.rowReverse]}>
+            <Ionicons name="heart" size={9} color="#FFF" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
+            <Text style={styles.rescuedBadgeText}>{isHe ? 'ניצל בארון!' : 'Rescued!'}</Text>
           </View>
         ) : (
           <View style={styles.ownedBadgePill}>
-            <Text style={styles.ownedBadgeText}>מהארון שלך</Text>
+            <Text style={styles.ownedBadgeText}>{isHe ? 'מהארון שלך' : 'From Closet'}</Text>
           </View>
         )}
 
@@ -98,7 +102,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
           {piece.name}
         </Text>
         <Text style={styles.pieceCategory} numberOfLines={1}>
-          {formatCategoryHebrew(piece.master_category)}
+          {formatCategory(piece.master_category, lang)}
         </Text>
       </View>
     );
@@ -113,11 +117,13 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
     >
       <SafeAreaView style={styles.modalContainer}>
         {/* Header */}
-        <View style={styles.modalHeader}>
+        <View style={[styles.modalHeader, isHe && styles.rowReverse]}>
           <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
             <Ionicons name="close" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
-          <Text style={styles.modalTitle}>לוקים חדשים שנפתחים</Text>
+          <Text style={styles.modalTitle}>
+            {isHe ? 'לוקים חדשים שנפתחים' : 'Unlocked Outfits Preview'}
+          </Text>
           <View style={{ width: 40 }} />
         </View>
 
@@ -127,13 +133,15 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
         >
           {/* Key Candidate Piece Showcase */}
           <View style={styles.keyPieceCard}>
-            <View style={styles.keyPieceBadge}>
+            <View style={[styles.keyPieceBadge, isHe ? styles.selfEnd : styles.selfStart, isHe && styles.rowReverse]}>
               <Ionicons name="key-outline" size={14} color="#FFF" />
-              <Text style={styles.keyPieceBadgeText}>הפריט המחבר (פריט הקנייה)</Text>
+              <Text style={[styles.keyPieceBadgeText, isHe ? { marginRight: 4 } : { marginLeft: 4 }]}>
+                {isHe ? 'הפריט המחבר (פריט הקנייה)' : 'Core Addition (Recommended)'}
+              </Text>
             </View>
 
-            <View style={styles.keyPieceRow}>
-              <View style={styles.keyImageWrapper}>
+            <View style={[styles.keyPieceRow, isHe && styles.rowReverse]}>
+              <View style={[styles.keyImageWrapper, isHe ? { marginLeft: 14 } : { marginRight: 14 }]}>
                 {resolvedCandidateImage ? (
                   <Image
                     source={{ uri: resolvedCandidateImage }}
@@ -147,14 +155,18 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                 )}
               </View>
 
-              <View style={styles.keyPieceDetails}>
-                <Text style={styles.keyPieceTitle}>{item.name}</Text>
-                <Text style={styles.keyPieceMeta}>
-                  {formatCategoryHebrew(item.master_category)} • {formatColorHebrew(item.color_family)}
+              <View style={[styles.keyPieceDetails, isHe ? styles.alignRight : styles.alignLeft]}>
+                <Text style={[styles.keyPieceTitle, isHe ? styles.textRight : styles.textLeft]}>{item.name}</Text>
+                <Text style={[styles.keyPieceMeta, isHe ? styles.textRight : styles.textLeft]}>
+                  {formatCategory(item.master_category, lang)} • {formatColor(item.color_family, lang)}
                 </Text>
                 <View style={styles.gainStatRow}>
                   <Text style={styles.gainStatText}>
-                    פותח <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> שילובים שלמים חדשים
+                    {isHe ? (
+                      <>פותח <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> שילובים שלמים חדשים</>
+                    ) : (
+                      <>Unlocks <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> complete new outfits</>
+                    )}
                   </Text>
                 </View>
               </View>
@@ -162,10 +174,10 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
           </View>
 
           {/* Section: Full Outfits Unlocked */}
-          <View style={styles.sectionHeader}>
+          <View style={[styles.sectionHeader, isHe && styles.rowReverse]}>
             <Ionicons name="layers-outline" size={18} color={colors.primary} />
-            <Text style={styles.sectionTitle}>
-              הלוקים המלאים שנבנים עם פריטי הארון שלך:
+            <Text style={[styles.sectionTitle, isHe ? { marginRight: 6 } : { marginLeft: 6 }]}>
+              {isHe ? 'הלוקים המלאים שנבנים עם פריטי הארון שלך:' : 'Complete outfits made with your wardrobe:'}
             </Text>
           </View>
 
@@ -175,26 +187,32 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
               {unlockedOutfits.map((outfit, index) => (
                 <View key={outfit.id || index} style={styles.outfitCard}>
                   {/* Outfit Card Header */}
-                  <View style={styles.outfitCardHeader}>
+                  <View style={[styles.outfitCardHeader, isHe && styles.rowReverse]}>
                     <View style={styles.outfitIndexBadge}>
-                      <Text style={styles.outfitIndexText}>לוק #{index + 1}</Text>
+                      <Text style={styles.outfitIndexText}>
+                        {isHe ? `לוק #${index + 1}` : `Outfit #${index + 1}`}
+                      </Text>
                     </View>
 
                     {outfit.has_rescued_orphan ? (
-                      <View style={styles.rescueHighlightBadge}>
-                        <Ionicons name="sparkles" size={12} color="#B45309" style={{ marginLeft: 3 }} />
-                        <Text style={styles.rescueHighlightText}>מחבר פריט תקוע מהארון</Text>
+                      <View style={[styles.rescueHighlightBadge, isHe && styles.rowReverse]}>
+                        <Ionicons name="sparkles" size={12} color="#B45309" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                        <Text style={styles.rescueHighlightText}>
+                          {isHe ? 'מחבר פריט תקוע מהארון' : 'Rescues unused item'}
+                        </Text>
                       </View>
                     ) : (
-                      <View style={styles.vibeHighlightBadge}>
-                        <Ionicons name="checkmark-circle-outline" size={12} color={colors.primary} style={{ marginLeft: 3 }} />
-                        <Text style={styles.vibeHighlightText}>שילוב מושלם</Text>
+                      <View style={[styles.vibeHighlightBadge, isHe && styles.rowReverse]}>
+                        <Ionicons name="checkmark-circle-outline" size={12} color={colors.primary} style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                        <Text style={styles.vibeHighlightText}>
+                          {isHe ? 'שילוב מושלם' : 'Perfect Match'}
+                        </Text>
                       </View>
                     )}
                   </View>
 
                   {/* Garments Collage Row */}
-                  <View style={styles.piecesRow}>
+                  <View style={[styles.piecesRow, isHe && styles.rowReverse]}>
                     {outfit.items.map((piece) => renderOutfitPiece(piece))}
                   </View>
                 </View>
@@ -212,9 +230,9 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                   ]}
                 >
                   {owned.is_rescued_orphan && (
-                    <View style={styles.rescuedPill}>
-                      <Ionicons name="heart" size={10} color="#FFF" style={{ marginLeft: 3 }} />
-                      <Text style={styles.rescuedPillText}>ניצל בארון!</Text>
+                    <View style={[styles.rescuedPill, isHe && styles.rowReverse]}>
+                      <Ionicons name="heart" size={10} color="#FFF" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                      <Text style={styles.rescuedPillText}>{isHe ? 'ניצל בארון!' : 'Rescued!'}</Text>
                     </View>
                   )}
 
@@ -235,17 +253,19 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                   <Text style={styles.itemName} numberOfLines={1}>
                     {owned.name}
                   </Text>
-                  <Text style={styles.itemCategory}>{formatCategoryHebrew(owned.master_category)}</Text>
+                  <Text style={styles.itemCategory}>{formatCategory(owned.master_category, lang)}</Text>
                 </View>
               ))}
             </View>
           )}
 
           {/* Styling Rationale Note */}
-          <View style={styles.valueSummaryBox}>
-            <Ionicons name="bulb-outline" size={20} color={colors.primary} style={styles.bulbIcon} />
-            <Text style={styles.valueSummaryText}>
-              בזכות התאמה בהרמוניית צבעים, גזרות ופלטה סגנונית, הוספת הפריט הזה מחברת את כל הפריטים הבודדים שהיו תקועים בארון ומאפשרת לך ללבוש אותם בלוקים מלאים בביטחון.
+          <View style={[styles.valueSummaryBox, isHe && styles.rowReverse]}>
+            <Ionicons name="bulb-outline" size={20} color={colors.primary} style={isHe ? styles.bulbIconHe : styles.bulbIconEn} />
+            <Text style={[styles.valueSummaryText, isHe ? styles.textRight : styles.textLeft]}>
+              {isHe
+                ? 'בזכות התאמה בהרמוניית צבעים, גזרות ופלטה סגנונית, הוספת הפריט הזה מחברת את כל הפריטים הבודדים שהיו תקועים בארון ומאפשרת לך ללבוש אותם בלוקים מלאים בביטחון.'
+                : 'By harmonizing color palettes, proportions, and silhouettes, this addition integrates seamlessly with underutilized garments in your wardrobe, unlocking versatile outfits you can wear with confidence.'}
             </Text>
           </View>
         </ScrollView>
@@ -635,15 +655,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(37, 99, 235, 0.15)',
   },
-  bulbIcon: {
+  bulbIconHe: {
     marginLeft: 10,
     marginTop: 2,
+  },
+  bulbIconEn: {
+    marginRight: 10,
+    marginTop: 2,
+  },
+  selfStart: {
+    alignSelf: 'flex-start',
+  },
+  selfEnd: {
+    alignSelf: 'flex-end',
+  },
+  alignRight: {
+    alignItems: 'flex-end',
+  },
+  alignLeft: {
+    alignItems: 'flex-start',
+  },
+  textRight: {
+    textAlign: 'right',
+  },
+  textLeft: {
+    textAlign: 'left',
+  },
+  rowReverse: {
+    flexDirection: 'row-reverse',
   },
   valueSummaryText: {
     flex: 1,
     fontSize: 12,
     lineHeight: 18,
     color: colors.textPrimary,
-    textAlign: 'right',
   },
 });

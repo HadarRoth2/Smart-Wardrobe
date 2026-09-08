@@ -6,17 +6,23 @@ import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
 import {
   RecommendedAdditionOut,
-  formatCategoryHebrew,
-  formatColorHebrew,
+  Language,
+  formatCategory,
+  formatColor,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
 interface SmartShoppingCardProps {
   item: RecommendedAdditionOut;
   onPressPreview: (item: RecommendedAdditionOut) => void;
+  lang?: Language;
 }
 
-export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPressPreview }) => {
+export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({
+  item,
+  onPressPreview,
+  lang = 'en',
+}) => {
   const handlePreviewPress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onPressPreview(item);
@@ -24,13 +30,15 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
 
   const rescuedItems = item.completed_existing_items.filter((it) => it.is_rescued_orphan);
   const resolvedCandidateImage = resolveImageUrl(item.image_url);
+  const isHe = lang === 'he';
+  const unlockedCount = item.unlocked_outfits?.length || item.delta_cliques;
 
   return (
     <View style={styles.card}>
       {/* Top Visuals & Info Row */}
-      <View style={styles.topRow}>
+      <View style={[styles.topRow, isHe && styles.rowReverse]}>
         {/* Candidate Item Image */}
-        <View style={styles.imageWrapper}>
+        <View style={[styles.imageWrapper, isHe ? { marginLeft: 12 } : { marginRight: 12 }]}>
           {resolvedCandidateImage ? (
             <Image
               source={{ uri: resolvedCandidateImage }}
@@ -46,30 +54,32 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
 
           {item.is_neutral_anchor && (
             <View style={styles.anchorBadge}>
-              <Text style={styles.anchorBadgeText}>בסיס</Text>
+              <Text style={styles.anchorBadgeText}>{isHe ? 'בסיס' : 'Core Staple'}</Text>
             </View>
           )}
         </View>
 
         {/* Product Details & Badges */}
-        <View style={styles.detailsContainer}>
+        <View style={[styles.detailsContainer, isHe ? styles.alignRight : styles.alignLeft]}>
           {/* Marginal Gain Badge */}
-          <View style={styles.gainBadge}>
+          <View style={[styles.gainBadge, isHe && styles.rowReverse]}>
             <Ionicons name="sparkles" size={12} color={colors.secondary} />
-            <Text style={styles.gainBadgeText}>+{item.delta_cliques} לוקים חדשים</Text>
+            <Text style={styles.gainBadgeText}>
+              {isHe ? `+${item.delta_cliques} לוקים חדשים` : `+${item.delta_cliques} Outfits`}
+            </Text>
           </View>
 
-          <Text style={styles.productTitle} numberOfLines={1}>
+          <Text style={[styles.productTitle, isHe ? styles.textRight : styles.textLeft]} numberOfLines={1}>
             {item.name}
           </Text>
 
           {/* Category & Color Tags */}
-          <View style={styles.tagRow}>
+          <View style={[styles.tagRow, isHe && styles.rowReverse]}>
             <View style={styles.tagPill}>
-              <Text style={styles.tagText}>{formatCategoryHebrew(item.master_category)}</Text>
+              <Text style={styles.tagText}>{formatCategory(item.master_category, lang)}</Text>
             </View>
             <View style={[styles.tagPill, { backgroundColor: '#F3F4F6' }]}>
-              <Text style={styles.tagText}>{formatColorHebrew(item.color_family)}</Text>
+              <Text style={styles.tagText}>{formatColor(item.color_family, lang)}</Text>
             </View>
           </View>
         </View>
@@ -78,23 +88,26 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
       {/* Rescued Closet Items Row */}
       {rescuedItems.length > 0 && (
         <View style={styles.rescuedSection}>
-          <Text style={styles.rescuedHeaderText}>
-            משלים פריטים קיימים:
+          <Text style={[styles.rescuedHeaderText, isHe ? styles.textRight : styles.textLeft]}>
+            {isHe ? 'משלים פריטים קיימים:' : 'Completes items in closet:'}
           </Text>
 
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.rescuedList}
+            contentContainerStyle={[styles.rescuedList, isHe && styles.rowReverse]}
           >
             {rescuedItems.map((owned) => {
               const resolvedThumb = resolveImageUrl(owned.image_url);
               return (
-                <View key={owned.id} style={styles.rescuedChip}>
+                <View key={owned.id} style={[styles.rescuedChip, isHe && styles.rowReverse]}>
                   {resolvedThumb ? (
-                    <Image source={{ uri: resolvedThumb }} style={styles.rescuedThumb} />
+                    <Image
+                      source={{ uri: resolvedThumb }}
+                      style={[styles.rescuedThumb, isHe ? { marginLeft: 4 } : { marginRight: 4 }]}
+                    />
                   ) : (
-                    <View style={[styles.rescuedThumb, styles.rescuedThumbPlaceholder]}>
+                    <View style={[styles.rescuedThumb, styles.rescuedThumbPlaceholder, isHe ? { marginLeft: 4 } : { marginRight: 4 }]}>
                       <Ionicons name="shirt-outline" size={10} color={colors.textSecondary} />
                     </View>
                   )}
@@ -110,13 +123,18 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({ item, onPr
 
       {/* Bottom CTA Action Button */}
       <TouchableOpacity
-        style={styles.previewButton}
+        style={[styles.previewButton, isHe && styles.rowReverse]}
         onPress={handlePreviewPress}
         activeOpacity={0.8}
       >
-        <Ionicons name="layers-outline" size={16} color="#FFFFFF" style={{ marginLeft: 6 }} />
+        <Ionicons
+          name="layers-outline"
+          size={16}
+          color="#FFFFFF"
+          style={isHe ? { marginLeft: 6 } : { marginRight: 6 }}
+        />
         <Text style={styles.previewButtonText}>
-          צפה ב-{item.unlocked_outfits?.length || item.delta_cliques} הלוקים
+          {isHe ? `צפה ב-${unlockedCount} הלוקים` : `View ${unlockedCount} New Outfits`}
         </Text>
       </TouchableOpacity>
     </View>
@@ -139,8 +157,24 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   topRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     marginBottom: 10,
+    alignItems: 'center',
+  },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
+  alignRight: {
+    alignItems: 'flex-end',
+  },
+  alignLeft: {
+    alignItems: 'flex-start',
+  },
+  textRight: {
+    textAlign: 'right',
+  },
+  textLeft: {
+    textAlign: 'left',
   },
   imageWrapper: {
     width: 88,
@@ -148,7 +182,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#F9FAFB',
-    marginLeft: 12,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -178,11 +211,10 @@ const styles = StyleSheet.create({
   },
   detailsContainer: {
     flex: 1,
-    alignItems: 'flex-end',
     justifyContent: 'center',
   },
   gainBadge: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(124, 58, 237, 0.08)',
     paddingVertical: 3,
@@ -200,11 +232,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
-    textAlign: 'right',
     marginBottom: 6,
   },
   tagRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
   },
@@ -229,16 +260,15 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: '#92400E',
-    textAlign: 'right',
     marginBottom: 4,
   },
   rescuedList: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: 6,
     paddingVertical: 1,
   },
   rescuedChip: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     paddingVertical: 2,
@@ -251,7 +281,6 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    marginLeft: 4,
     backgroundColor: '#E5E7EB',
   },
   rescuedThumbPlaceholder: {
@@ -265,7 +294,7 @@ const styles = StyleSheet.create({
   },
   previewButton: {
     backgroundColor: colors.primary,
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 10,

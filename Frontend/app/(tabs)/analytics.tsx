@@ -16,23 +16,41 @@ import { useGapAnalysis } from '@/hooks/useGapAnalysis';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
 import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
-import { RecommendedAdditionOut } from '@/services/gapAnalysisApi';
+import { RecommendedAdditionOut, Language } from '@/services/gapAnalysisApi';
 
-const CATEGORY_TABS = [
-  { id: 'all', label: 'הכל', value: undefined },
-  { id: 'tops', label: 'חולצות', value: 'tops' },
-  { id: 'bottoms', label: 'מכנסיים', value: 'bottoms' },
-  { id: 'shoes', label: 'נעליים', value: 'shoes' },
-  { id: 'outerwear', label: 'עליוניות', value: 'outerwear' },
-];
+const CATEGORY_TABS: Record<Language, Array<{ id: string; label: string; value: string | undefined }>> = {
+  en: [
+    { id: 'all', label: 'All', value: undefined },
+    { id: 'tops', label: 'Tops', value: 'tops' },
+    { id: 'bottoms', label: 'Bottoms', value: 'bottoms' },
+    { id: 'shoes', label: 'Shoes', value: 'shoes' },
+    { id: 'outerwear', label: 'Outerwear', value: 'outerwear' },
+  ],
+  he: [
+    { id: 'all', label: 'הכל', value: undefined },
+    { id: 'tops', label: 'חולצות', value: 'tops' },
+    { id: 'bottoms', label: 'מכנסיים', value: 'bottoms' },
+    { id: 'shoes', label: 'נעליים', value: 'shoes' },
+    { id: 'outerwear', label: 'עליוניות', value: 'outerwear' },
+  ],
+};
 
-const SORT_OPTIONS: Array<{ id: 'gap_score' | 'delta_cliques' | 'rescued_orphans'; label: string; icon: any }> = [
-  { id: 'gap_score', label: 'התאמה', icon: 'sparkles-outline' },
-  { id: 'delta_cliques', label: 'לוקים', icon: 'trending-up-outline' },
-  { id: 'rescued_orphans', label: 'הצלה', icon: 'heart-outline' },
-];
+const SORT_OPTIONS: Record<Language, Array<{ id: 'gap_score' | 'delta_cliques' | 'rescued_orphans'; label: string; icon: any }>> = {
+  en: [
+    { id: 'gap_score', label: 'Max Match', icon: 'sparkles-outline' },
+    { id: 'delta_cliques', label: 'New Outfits', icon: 'trending-up-outline' },
+    { id: 'rescued_orphans', label: 'Rescues', icon: 'heart-outline' },
+  ],
+  he: [
+    { id: 'gap_score', label: 'התאמה', icon: 'sparkles-outline' },
+    { id: 'delta_cliques', label: 'לוקים', icon: 'trending-up-outline' },
+    { id: 'rescued_orphans', label: 'הצלה', icon: 'heart-outline' },
+  ],
+};
 
 export default function AnalyticsScreen() {
+  const [lang, setLang] = useState<Language>('en');
+
   const {
     data,
     loading,
@@ -48,7 +66,14 @@ export default function AnalyticsScreen() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activePreviewItem, setActivePreviewItem] = useState<RecommendedAdditionOut | null>(null);
 
-  const handleCategoryPress = (tab: typeof CATEGORY_TABS[0]) => {
+  const isHe = lang === 'he';
+
+  const toggleLanguage = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setLang((prev) => (prev === 'en' ? 'he' : 'en'));
+  };
+
+  const handleCategoryPress = (tab: { id: string; value: string | undefined }) => {
     Haptics.selectionAsync();
     setSelectedCategory(tab.id);
     updateCategoryFilter(tab.value);
@@ -71,15 +96,36 @@ export default function AnalyticsScreen() {
     (o) => o.item_id === params.target_orphan_id
   );
 
+  const categoryTabs = CATEGORY_TABS[lang];
+  const sortOptions = SORT_OPTIONS[lang];
+
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        {/* Main Clean Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>המלצות קנייה</Text>
-          <Text style={styles.headerSubtitle}>
-            פריטים משלימים לפתיחת לוקים חדשים
-          </Text>
+        {/* Main Clean Header with Language Switcher */}
+        <View style={[styles.header, isHe && styles.rowReverse]}>
+          <View style={[styles.headerTextContainer, isHe ? styles.alignRight : styles.alignLeft]}>
+            <Text style={styles.headerTitle}>
+              {isHe ? 'המלצות קנייה' : 'Smart Shopping'}
+            </Text>
+            <Text style={styles.headerSubtitle}>
+              {isHe
+                ? 'פריטים משלימים לפתיחת לוקים חדשים'
+                : 'Curated additions to unlock maximum new outfits'}
+            </Text>
+          </View>
+
+          {/* Language Switcher Toggle Button */}
+          <TouchableOpacity
+            style={[styles.langButton, isHe && styles.rowReverse]}
+            onPress={toggleLanguage}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="globe-outline" size={15} color={colors.primary} />
+            <Text style={[styles.langButtonText, isHe ? { marginRight: 4 } : { marginLeft: 4 }]}>
+              {isHe ? 'English' : 'עברית'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <ScrollView
@@ -101,6 +147,7 @@ export default function AnalyticsScreen() {
               orphans={data.orphan_items}
               selectedOrphanId={params.target_orphan_id}
               onSelectOrphan={updateOrphanFilter}
+              lang={lang}
             />
           )}
 
@@ -110,9 +157,9 @@ export default function AnalyticsScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categoryScroll}
+              contentContainerStyle={[styles.categoryScroll, isHe && styles.rowReverse]}
             >
-              {CATEGORY_TABS.map((tab) => {
+              {categoryTabs.map((tab) => {
                 const isSelected = selectedCategory === tab.id;
                 return (
                   <TouchableOpacity
@@ -130,14 +177,15 @@ export default function AnalyticsScreen() {
             </ScrollView>
 
             {/* Sort Bar */}
-            <View style={styles.sortContainer}>
-              <View style={styles.sortOptionsRow}>
-                {SORT_OPTIONS.map((opt) => {
+            <View style={[styles.sortContainer, isHe && styles.rowReverse]}>
+              <Text style={styles.sortLabel}>{isHe ? 'מיון:' : 'Sort:'}</Text>
+              <View style={[styles.sortOptionsRow, isHe && styles.rowReverse]}>
+                {sortOptions.map((opt) => {
                   const isActive = (params.sort_by || 'gap_score') === opt.id;
                   return (
                     <TouchableOpacity
                       key={opt.id}
-                      style={[styles.sortChip, isActive && styles.sortChipActive]}
+                      style={[styles.sortChip, isActive && styles.sortChipActive, isHe && styles.rowReverse]}
                       onPress={() => handleSortPress(opt.id)}
                       activeOpacity={0.7}
                     >
@@ -145,7 +193,7 @@ export default function AnalyticsScreen() {
                         name={opt.icon}
                         size={12}
                         color={isActive ? '#FFF' : colors.textSecondary}
-                        style={{ marginLeft: 3 }}
+                        style={isHe ? { marginLeft: 3 } : { marginRight: 3 }}
                       />
                       <Text style={[styles.sortChipText, isActive && styles.sortChipTextActive]}>
                         {opt.label}
@@ -154,7 +202,6 @@ export default function AnalyticsScreen() {
                   );
                 })}
               </View>
-              <Text style={styles.sortLabel}>מיון:</Text>
             </View>
           </View>
 
@@ -162,7 +209,9 @@ export default function AnalyticsScreen() {
           {loading && !refreshing ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>מחשב המלצות אופטימליות...</Text>
+              <Text style={styles.loadingText}>
+                {isHe ? 'מחשב המלצות אופטימליות...' : 'Analyzing closet and finding best matches...'}
+              </Text>
             </View>
           ) : null}
 
@@ -172,7 +221,7 @@ export default function AnalyticsScreen() {
               <Ionicons name="alert-circle-outline" size={24} color={colors.danger} />
               <Text style={styles.errorText}>{error}</Text>
               <TouchableOpacity style={styles.retryButton} onPress={() => onRefresh()}>
-                <Text style={styles.retryText}>נסה שוב</Text>
+                <Text style={styles.retryText}>{isHe ? 'נסה שוב' : 'Retry'}</Text>
               </TouchableOpacity>
             </View>
           ) : null}
@@ -181,9 +230,11 @@ export default function AnalyticsScreen() {
           {!loading && data && data.recommendations.length > 0 ? (
             <View style={styles.feedContainer}>
               {selectedOrphanItem ? (
-                <View style={styles.targetedBanner}>
-                  <Text style={styles.targetedBannerText} numberOfLines={1}>
-                    השלמות עבור: {selectedOrphanItem.name}
+                <View style={[styles.targetedBanner, isHe && styles.rowReverse]}>
+                  <Text style={[styles.targetedBannerText, isHe ? styles.textRight : styles.textLeft]} numberOfLines={1}>
+                    {isHe
+                      ? `השלמות עבור: ${selectedOrphanItem.name}`
+                      : `Complements for: ${selectedOrphanItem.name}`}
                   </Text>
                   <TouchableOpacity
                     style={styles.clearTargetedButton}
@@ -193,8 +244,10 @@ export default function AnalyticsScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (
-                <View style={styles.feedHeaderRow}>
-                  <Text style={styles.feedTitle}>הצעות מובילות</Text>
+                <View style={[styles.feedHeaderRow, isHe && styles.rowReverse]}>
+                  <Text style={styles.feedTitle}>
+                    {isHe ? 'הצעות מובילות' : 'Top Recommendations'}
+                  </Text>
                   <Text style={styles.feedCountText}>({data.recommendations.length})</Text>
                 </View>
               )}
@@ -204,6 +257,7 @@ export default function AnalyticsScreen() {
                   key={item.candidate_id}
                   item={item}
                   onPressPreview={handleOpenPreview}
+                  lang={lang}
                 />
               ))}
             </View>
@@ -215,9 +269,13 @@ export default function AnalyticsScreen() {
               <View style={styles.emptyIconCircle}>
                 <Ionicons name="checkmark-done" size={40} color={colors.success} />
               </View>
-              <Text style={styles.emptyTitle}>המלתחה שלך מחוברת מעולה!</Text>
+              <Text style={styles.emptyTitle}>
+                {isHe ? 'המלתחה שלך מחוברת מעולה!' : 'Your wardrobe is well-connected!'}
+              </Text>
               <Text style={styles.emptySubtitle}>
-                לא נמצאו צווארי בקבוק בקטגוריה זו.
+                {isHe
+                  ? 'לא נמצאו צווארי בקבוק בקטגוריה זו.'
+                  : 'No missing gaps found for this category.'}
               </Text>
             </View>
           ) : null}
@@ -228,6 +286,7 @@ export default function AnalyticsScreen() {
           visible={Boolean(activePreviewItem)}
           item={activePreviewItem}
           onClose={handleClosePreview}
+          lang={lang}
         />
       </SafeAreaView>
     </View>
@@ -243,23 +302,57 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 6,
+  },
+  headerTextContainer: {
+    flex: 1,
+  },
+  alignRight: {
     alignItems: 'flex-end',
+  },
+  alignLeft: {
+    alignItems: 'flex-start',
+  },
+  textRight: {
+    textAlign: 'right',
+  },
+  textLeft: {
+    textAlign: 'left',
+  },
+  rowReverse: {
+    flexDirection: 'row-reverse',
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '800',
     color: colors.textPrimary,
-    textAlign: 'right',
   },
   headerSubtitle: {
     fontSize: 12,
     color: colors.textSecondary,
-    textAlign: 'right',
     marginTop: 2,
     fontWeight: '500',
+  },
+  langButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    marginLeft: 12,
+  },
+  langButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
   },
   scrollView: {
     flex: 1,
@@ -275,7 +368,7 @@ const styles = StyleSheet.create({
     borderColor: '#F3F4F6',
   },
   categoryScroll: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 4,
     gap: 6,
@@ -299,7 +392,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sortContainer: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-start',
     paddingHorizontal: 16,
@@ -312,11 +405,11 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   sortOptionsRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: 6,
   },
   sortChip: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F9FAFB',
     paddingVertical: 3,
@@ -382,7 +475,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   feedHeaderRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 8,
@@ -399,7 +492,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   targetedBanner: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#EEF2FF',
@@ -416,7 +509,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.primary,
     flex: 1,
-    textAlign: 'right',
   },
   clearTargetedButton: {
     padding: 2,
