@@ -36,6 +36,15 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadWardrobeStats();
+
+      // Live 2.5-second background sync for wardrobe stats
+      const interval = setInterval(() => {
+        loadWardrobeStats();
+      }, 2500);
+
+      return () => {
+        clearInterval(interval);
+      };
     }, [loadWardrobeStats])
   );
 

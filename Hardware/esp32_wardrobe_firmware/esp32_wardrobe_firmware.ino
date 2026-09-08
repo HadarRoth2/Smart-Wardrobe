@@ -66,6 +66,7 @@ void dispatchScanToBackend(String uid) {
 
   HTTPClient http;
   http.begin(SERVER_URL);
+  http.setTimeout(10000);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-API-Key", HARDWARE_API_KEY);
 

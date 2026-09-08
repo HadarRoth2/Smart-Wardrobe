@@ -33,7 +33,7 @@ interface NfcPairingModalProps {
   onPairSuccess: (updatedItem: ClothingItem) => void;
 }
 
-const POLLING_INTERVAL_MS = 1500;
+const POLLING_INTERVAL_MS = 400;
 const STATION_TIMEOUT_SECONDS = 30;
 
 export function NfcPairingModal({
@@ -103,25 +103,26 @@ export function NfcPairingModal({
         return;
       }
 
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+      triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
       setIsPairing(true);
       setErrorMessage(null);
+      setDetectedUid(cleanUid);
+      setIsSuccess(true);
 
       // Stop station polling while pairing
       stopPolling();
 
       try {
         const updatedItem = await pairNfcTag(targetItem.id, cleanUid);
-        setDetectedUid(cleanUid);
-        setIsSuccess(true);
         triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
         onPairSuccess(updatedItem);
 
         // Auto-close after short confirmation delay
         setTimeout(() => {
           onClose();
-        }, 1200);
+        }, 1000);
       } catch (err: unknown) {
+        setIsSuccess(false);
         let msg = err instanceof Error ? err.message : t.common.error;
         if (msg.includes('already paired') || msg.includes('Conflict') || msg.includes('409')) {
           msg = t.modals.nfcPairing.conflictError;
@@ -145,9 +146,10 @@ export function NfcPairingModal({
       const latest = await getLatestUnpairedNfcTag();
       if (latest && latest.nfc_uid && (latest.seconds_ago === null || latest.seconds_ago <= 45)) {
         console.log('Detected unpaired NFC tag from station:', latest.nfc_uid);
-        triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+        triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
         setDetectedUid(latest.nfc_uid);
         setNfcUidInput(latest.nfc_uid);
+        setIsSuccess(true);
         stopPolling();
         // Automatically execute pairing
         await handlePairTag(latest.nfc_uid);

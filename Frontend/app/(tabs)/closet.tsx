@@ -88,6 +88,9 @@ export default function ClosetScreen() {
     try {
       const data = await fetchClothingItems(undefined);
       setItems(data);
+      if (isPullToRefresh) {
+        triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t.common.error;
       setErrorMessage(msg);
@@ -97,10 +100,41 @@ export default function ClosetScreen() {
     }
   }, [t.common.error]);
 
+  const silentSyncItems = useCallback(async () => {
+    try {
+      const data = await fetchClothingItems(undefined);
+      setItems((prev) => {
+        if (JSON.stringify(prev) !== JSON.stringify(data)) {
+          return data;
+        }
+        return prev;
+      });
+      setSelectedDetailItem((currentDetail) => {
+        if (!currentDetail) return null;
+        const matching = data.find((d) => d.id === currentDetail.id);
+        if (matching && JSON.stringify(matching) !== JSON.stringify(currentDetail)) {
+          return matching;
+        }
+        return currentDetail;
+      });
+    } catch {
+      // Ignore background network hiccups
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       loadItems();
-    }, [loadItems])
+
+      // Live 2-second background sync for hardware wardrobe scan events
+      const syncInterval = setInterval(() => {
+        silentSyncItems();
+      }, 2000);
+
+      return () => {
+        clearInterval(syncInterval);
+      };
+    }, [loadItems, silentSyncItems])
   );
 
   const normalizeCategory = (cat?: string): CategoryKey => {
