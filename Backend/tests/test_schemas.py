@@ -93,3 +93,49 @@ def test_clothing_item_response_vector_parsing():
         embedding=None,
     )
     assert res_none.embedding is None
+
+
+def test_clothing_item_with_nfc_and_status():
+    """Verify nfc_uid and status fields in ClothingItemCreate, Update, and Response."""
+    from app.schemas import ClothingStatus
+
+    # Test ClothingItemCreate with NFC UID
+    item = ClothingItemCreate(
+        name="Smart Blazer",
+        category="Outerwear",
+        color_hex="#000000",
+        season="Winter",
+        image_url="https://example.com/blazer.png",
+        nfc_uid="04:72:7D:75:D5:2A:81",
+        status=ClothingStatus.IN_WARDROBE.value,
+    )
+    assert item.nfc_uid == "04:72:7D:75:D5:2A:81"
+    assert item.status == "in_wardrobe"
+    assert item.is_in_closet is True
+
+    # Test ClothingItemUpdate with status and NFC UID
+    update = ClothingItemUpdate(
+        status=ClothingStatus.IN_LAUNDRY.value,
+        nfc_uid="04:AA:BB:CC:DD:EE:FF",
+    )
+    dumped = update.model_dump(exclude_unset=True)
+    assert dumped["status"] == "in_laundry"
+    assert dumped["nfc_uid"] == "04:AA:BB:CC:DD:EE:FF"
+
+    # Test ClothingItemResponse with NFC UID and status
+    res = ClothingItemResponse(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        name="Smart Blazer",
+        category="Outerwear",
+        color_hex="#000000",
+        season="Winter",
+        image_url="https://example.com/blazer.png",
+        is_in_closet=False,
+        status="in_laundry",
+        nfc_uid="04:72:7D:75:D5:2A:81",
+        created_at=datetime.now(timezone.utc),
+    )
+    assert res.nfc_uid == "04:72:7D:75:D5:2A:81"
+    assert res.status == "in_laundry"
+

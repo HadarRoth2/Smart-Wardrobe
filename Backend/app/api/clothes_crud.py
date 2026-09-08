@@ -29,6 +29,8 @@ async def get_user_clothes(
     category: Optional[str] = None,
     season: Optional[str] = None,
     is_in_closet: Optional[bool] = None,
+    status_filter: Optional[str] = None,
+    nfc_uid: Optional[str] = None,
 ) -> List[ClothingItem]:
     """
     Query clothing_items filtered strictly by owner user_id.
@@ -41,6 +43,10 @@ async def get_user_clothes(
         stmt = stmt.where(ClothingItem.season == season)
     if is_in_closet is not None:
         stmt = stmt.where(ClothingItem.is_in_closet == is_in_closet)
+    if status_filter is not None:
+        stmt = stmt.where(ClothingItem.status == status_filter)
+    if nfc_uid is not None:
+        stmt = stmt.where(ClothingItem.nfc_uid == nfc_uid)
 
     result = await db.execute(stmt)
     return list(result.scalars().all())
@@ -99,8 +105,25 @@ async def create_clothing_item(
                 detail=f"A clothing item with RFID tag '{item_in.rfid_tag_id}' already exists.",
             )
 
-    # Create clothing item record
+    # Check for unique NFC UID conflict if nfc_uid is provided
+    if item_in.nfc_uid:
+        existing_nfc_res = await db.execute(
+            select(ClothingItem).where(ClothingItem.nfc_uid == item_in.nfc_uid)
+        )
+        if existing_nfc_res.scalars().first():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"A clothing item with NFC UID '{item_in.nfc_uid}' already exists.",
+            )
+
+    # Synchronize status and is_in_closet
     item_data = item_in.model_dump()
+    if "status" in item_data and item_data["status"] is not None:
+        item_data["is_in_closet"] = (item_data["status"] == "in_wardrobe")
+    elif "is_in_closet" in item_data:
+        item_data["status"] = "in_wardrobe" if item_data["is_in_closet"] else "in_laundry"
+
+    # Create clothing item record
     new_item = ClothingItem(
         user_id=user_id,
         **item_data,
@@ -151,6 +174,26 @@ async def update_clothing_item(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"A clothing item with RFID tag '{update_data['rfid_tag_id']}' already exists.",
             )
+
+    # Check NFC UID uniqueness if nfc_uid is being updated
+    if "nfc_uid" in update_data and update_data["nfc_uid"] is not None:
+        existing_nfc_res = await db.execute(
+            select(ClothingItem).where(
+                ClothingItem.nfc_uid == update_data["nfc_uid"],
+                ClothingItem.id != item_id,
+            )
+        )
+        if existing_nfc_res.scalars().first():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"A clothing item with NFC UID '{update_data['nfc_uid']}' already exists.",
+            )
+
+    # Synchronize status and is_in_closet on update
+    if "status" in update_data and update_data["status"] is not None:
+        update_data["is_in_closet"] = (update_data["status"] == "in_wardrobe")
+    elif "is_in_closet" in update_data and "status" not in update_data:
+        update_data["status"] = "in_wardrobe" if update_data["is_in_closet"] else "in_laundry"
 
     for field, value in update_data.items():
         setattr(item, field, value)
@@ -211,6 +254,8 @@ async def get_items_endpoint(
     category: Optional[str] = Query(default=None, description="Filter by clothing category"),
     season: Optional[str] = Query(default=None, description="Filter by season"),
     is_in_closet: Optional[bool] = Query(default=None, description="Filter by closet presence"),
+    status: Optional[str] = Query(default=None, description="Filter by clothing status (in_wardrobe, in_laundry, etc.)"),
+    nfc_uid: Optional[str] = Query(default=None, description="Filter by NFC tag UID"),
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -221,6 +266,8 @@ async def get_items_endpoint(
         category=category,
         season=season,
         is_in_closet=is_in_closet,
+        status_filter=status,
+        nfc_uid=nfc_uid,
     )
 
 

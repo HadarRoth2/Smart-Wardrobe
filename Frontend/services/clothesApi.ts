@@ -11,7 +11,9 @@ export interface ClothingItem {
   style_tags?: string[];
   image_url: string;
   is_in_closet: boolean;
+  status?: string;
   rfid_tag_id?: string | null;
+  nfc_uid?: string | null;
   embedding?: number[] | null;
   created_at: string;
 }
@@ -28,6 +30,8 @@ export interface ClothingItemFilters {
   category?: string;
   season?: string;
   is_in_closet?: boolean;
+  status?: string;
+  nfc_uid?: string;
   user_id?: string;
 }
 

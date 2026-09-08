@@ -1,3 +1,4 @@
+import enum
 import uuid
 from sqlalchemy import (
     Column,
@@ -15,6 +16,16 @@ from sqlalchemy.orm import relationship
 from pgvector.sqlalchemy import Vector
 
 from app.database import Base
+
+
+class ClothingStatus(str, enum.Enum):
+    """
+    Enum representing the current lifecycle / location status of a clothing item.
+    """
+    IN_WARDROBE = "in_wardrobe"
+    IN_LAUNDRY = "in_laundry"
+    DONATED = "donated"
+    ARCHIVED = "archived"
 
 
 class User(Base):
@@ -141,7 +152,20 @@ class ClothingItem(Base):
         server_default=text("true"),
         nullable=False,
     )
+    status = Column(
+        String,
+        default=ClothingStatus.IN_WARDROBE.value,
+        server_default=text("'in_wardrobe'"),
+        nullable=False,
+        index=True,
+    )
     rfid_tag_id = Column(
+        String,
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+    nfc_uid = Column(
         String,
         nullable=True,
         unique=True,

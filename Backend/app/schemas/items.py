@@ -1,3 +1,4 @@
+import enum
 from datetime import datetime
 from typing import List, Optional, Any
 from uuid import UUID
@@ -31,8 +32,18 @@ class UserResponse(UserBase):
 
 
 # ============================================================================
-# Clothing Item Schemas
+# Clothing Status Enum & Schemas
 # ============================================================================
+
+class ClothingStatus(str, enum.Enum):
+    """
+    Enum representing the current location or lifecycle status of a clothing item.
+    """
+    IN_WARDROBE = "in_wardrobe"
+    IN_LAUNDRY = "in_laundry"
+    DONATED = "donated"
+    ARCHIVED = "archived"
+
 
 class ClothingItemBase(BaseModel):
     """Base schema containing core properties of a clothing item."""
@@ -68,16 +79,24 @@ class ClothingItemBase(BaseModel):
         default=True,
         description="Whether the clothing item is currently detected/placed in the closet",
     )
+    status: Optional[str] = Field(
+        default=ClothingStatus.IN_WARDROBE.value,
+        description="Current status/location of the item (in_wardrobe, in_laundry, donated, archived)",
+    )
 
 
 class ClothingItemCreate(ClothingItemBase):
     """
     Schema for creating a new clothing item.
-    Accepts optional RFID hardware tag ID and 512-dim visual/text embedding.
+    Accepts optional RFID hardware tag ID, NFC NTAG215 UID, and 512-dim visual/text embedding.
     """
     rfid_tag_id: Optional[str] = Field(
         default=None,
-        description="Unique RFID tag identifier associated with the physical item",
+        description="Legacy/optional RFID tag identifier associated with the physical item",
+    )
+    nfc_uid: Optional[str] = Field(
+        default=None,
+        description="Unique NFC NTAG215 UID (7-byte hex string e.g. '04:72:7D:75:D5:2A:81')",
     )
     embedding: Optional[List[float]] = Field(
         default=None,
@@ -104,7 +123,9 @@ class ClothingItemUpdate(BaseModel):
     style_tags: Optional[List[str]] = None
     image_url: Optional[str] = None
     is_in_closet: Optional[bool] = None
+    status: Optional[str] = None
     rfid_tag_id: Optional[str] = None
+    nfc_uid: Optional[str] = None
     embedding: Optional[List[float]] = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -120,11 +141,12 @@ class ClothingItemUpdate(BaseModel):
 class ClothingItemResponse(ClothingItemBase):
     """
     Schema for returning clothing item details in API responses.
-    Includes database identifiers, timestamps, vector embeddings, and relations.
+    Includes database identifiers, timestamps, vector embeddings, NFC UID, and relations.
     """
     id: UUID
     user_id: UUID
     rfid_tag_id: Optional[str] = None
+    nfc_uid: Optional[str] = None
     embedding: Optional[List[float]] = None
     created_at: datetime
 
@@ -153,6 +175,7 @@ class ClothingItemListResponse(ClothingItemBase):
     id: UUID
     user_id: UUID
     rfid_tag_id: Optional[str] = None
+    nfc_uid: Optional[str] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
