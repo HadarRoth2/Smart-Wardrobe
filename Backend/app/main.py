@@ -8,6 +8,7 @@ from app.api import clothes_crud
 from app.routers.clothes import router as clothes_router
 from app.routers.recommendations import router as recommendations_router
 from app.routers.personalization import router as personalization_router
+from app.routers.hardware import router as hardware_router
 # Import models to ensure they are registered in Base.metadata for table creation
 from app.models import (
     User,
@@ -62,6 +63,7 @@ app.include_router(clothes_crud.router, prefix="/api")
 app.include_router(clothes_router, prefix="/api/clothes", tags=["Clothes"])
 app.include_router(recommendations_router, prefix="/api")
 app.include_router(personalization_router, prefix="/api")
+app.include_router(hardware_router, prefix="/api")
 
 @app.get("/")
 async def root():

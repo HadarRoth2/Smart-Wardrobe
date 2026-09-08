@@ -23,6 +23,7 @@ from app.schemas.personalization import (
     WearLogResponse,
     BatchWearLogResponse,
 )
+from app.schemas.hardware import HardwareScanRequest, HardwareScanResponse
 
 __all__ = [
     "UserBase",
@@ -49,4 +50,6 @@ __all__ = [
     "WearLogCreateRequest",
     "WearLogResponse",
     "BatchWearLogResponse",
+    "HardwareScanRequest",
+    "HardwareScanResponse",
 ]

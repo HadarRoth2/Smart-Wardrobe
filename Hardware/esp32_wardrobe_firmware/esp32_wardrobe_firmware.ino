@@ -15,6 +15,7 @@ const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 // Backend Ingestion Endpoint
 // Set to your computer's local IP address (find via 'ipconfig' in Windows CMD)
 const char* SERVER_URL = "http://192.168.1.109:8000/api/hardware/scan";
+const char* HARDWARE_API_KEY = "smart-wardrobe-hardware-key-secret";
 
 // Debounce Configuration
 const unsigned long DEBOUNCE_COOLDOWN_MS = 3000;
@@ -72,6 +73,7 @@ void dispatchScanToBackend(String uid) {
   HTTPClient http;
   http.begin(SERVER_URL);
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-API-Key", HARDWARE_API_KEY);
 
   // Construct JSON body
   String requestPayload = "{\"nfc_uid\":\"" + uid + "\"}";

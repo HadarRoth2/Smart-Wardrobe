@@ -103,3 +103,29 @@ async def get_current_user(request: Request) -> str:
             detail={"code": "AUTH_FAILED", "message": "Could not validate authentication credentials"},
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+# ============================================================================
+# Hardware API Key Authentication Dependency
+# ============================================================================
+from typing import Optional
+from fastapi import Security
+from fastapi.security import APIKeyHeader
+from app.core.config import settings
+
+hardware_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+async def verify_hardware_api_key(
+    api_key: Optional[str] = Security(hardware_api_key_header),
+) -> str:
+    """
+    Verifies that the incoming request contains a valid X-API-Key header
+    matching the configured HARDWARE_API_KEY.
+    """
+    if not api_key or api_key != settings.HARDWARE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing hardware API key",
+        )
+    return api_key
+
