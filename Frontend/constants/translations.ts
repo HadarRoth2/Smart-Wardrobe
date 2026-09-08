@@ -289,6 +289,26 @@ export interface TranslationDictionary {
       gallery: string;
       cancel: string;
     };
+    nfcPairing: {
+      title: string;
+      subtitle: string;
+      pairTagButton: string;
+      replaceTagButton: string;
+      scanTabTitle: string;
+      manualTabTitle: string;
+      scanPrompt: string;
+      scanListening: string;
+      scanSuccess: string;
+      manualInputLabel: string;
+      manualInputPlaceholder: string;
+      manualInputHelper: string;
+      submitButton: string;
+      pairingInProgress: string;
+      successToast: string;
+      conflictError: string;
+      invalidFormatError: string;
+      cancelButton: string;
+    };
   };
 }
 
@@ -614,6 +634,26 @@ export const translations: Record<Language, TranslationDictionary> = {
         gallery: 'Photo Library',
         cancel: 'Cancel',
       },
+      nfcPairing: {
+        title: 'Pair NFC Tag',
+        subtitle: 'Associate a physical NFC tag with this garment',
+        pairTagButton: 'Pair NFC Tag',
+        replaceTagButton: 'Edit / Replace Tag',
+        scanTabTitle: 'NFC Scan',
+        manualTabTitle: 'Manual Entry',
+        scanPrompt: 'Hold tag near the back of your phone...',
+        scanListening: 'Scanning for NFC Tag...',
+        scanSuccess: 'Tag detected!',
+        manualInputLabel: 'Or Enter Tag UID Manually',
+        manualInputPlaceholder: 'e.g. 35:99:F0:D7 or 04:72:7D:75:D5:2A:81',
+        manualInputHelper: 'Enter the 4-byte or 7-byte hex UID from tag or ESP32 serial monitor',
+        submitButton: 'Confirm & Pair Tag',
+        pairingInProgress: 'Pairing tag...',
+        successToast: 'NFC Tag paired successfully! 🎉',
+        conflictError: 'This NFC UID is already paired with another item in your wardrobe. Please choose another tag.',
+        invalidFormatError: 'Invalid UID format. Must be hex characters (e.g. 35:99:F0:D7).',
+        cancelButton: 'Cancel',
+      },
     },
   },
 
@@ -937,6 +977,26 @@ export const translations: Record<Language, TranslationDictionary> = {
         camera: 'מצלמה',
         gallery: 'ספריית תמונות',
         cancel: 'ביטול',
+      },
+      nfcPairing: {
+        title: 'הצמדת תגית NFC',
+        subtitle: 'שיוך מדבקת NFC פיזית לפריט הלבוש',
+        pairTagButton: 'הצמד תגית NFC',
+        replaceTagButton: 'ערוך / החלף תגית',
+        scanTabTitle: 'סריקת NFC',
+        manualTabTitle: 'הזנה ידנית',
+        scanPrompt: 'קרב את מדבקת ה-NFC לגב המכשיר...',
+        scanListening: 'ממתין לסריקת תגית NFC...',
+        scanSuccess: 'תגית זוהתה!',
+        manualInputLabel: 'או הזן קוד UID ידנית',
+        manualInputPlaceholder: 'למשל: 35:99:F0:D7 או 04:72:7D:75:D5:2A:81',
+        manualInputHelper: 'הזן את קוד ה-UID (4 או 7 בייטים) מהתגית או מיומן ה-ESP32',
+        submitButton: 'אישור והצמדת תגית',
+        pairingInProgress: 'מצמיד תגית...',
+        successToast: 'תגית ה-NFC הוצמדה בהצלחה! 🎉',
+        conflictError: 'תגית זו כבר משויכת לבגד אחר בארון. אנא בחר/י תגית אחרת.',
+        invalidFormatError: 'פורמט UID לא תקין. נדרשים תווי Hex (למשל: 35:99:F0:D7).',
+        cancelButton: 'ביטול',
       },
     },
   },

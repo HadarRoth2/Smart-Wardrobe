@@ -20,6 +20,7 @@ import { ClothingItem, updateClothingStatus, deleteClothingItem } from '@/servic
 import { logSingleItemWear } from '@/services/personalizationApi';
 import { useLanguage } from '@/context/LanguageContext';
 import { getLocalizedCategory } from '@/components/outfits/OutfitCollageCanvas';
+import { NfcPairingModal } from '@/components/NfcPairingModal';
 
 interface ItemDetailModalProps {
   visible: boolean;
@@ -45,11 +46,19 @@ export function ItemDetailModal({
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isLoggingWear, setIsLoggingWear] = useState<boolean>(false);
+  const [isNfcModalVisible, setIsNfcModalVisible] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   if (!item) return null;
 
   const isLaundry = item.is_in_closet === false || item.status === 'in_laundry';
+
+  const handleNfcPairSuccess = (updatedItem: ClothingItem) => {
+    if (onStatusUpdated) {
+      onStatusUpdated(updatedItem);
+    }
+    showToast(t.modals.nfcPairing.successToast);
+  };
 
   const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium) => {
     if (Platform.OS !== 'web') {
@@ -259,9 +268,16 @@ export function ItemDetailModal({
               </Text>
             </View>
 
-            {/* NFC Tag Indicator Pill */}
+            {/* NFC Tag Indicator Pill (Clickable) */}
             {item.nfc_uid ? (
-              <View style={[styles.nfcFloatingBadge, { flexDirection }]}>
+              <TouchableOpacity
+                style={[styles.nfcFloatingBadge, { flexDirection }]}
+                onPress={() => {
+                  triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+                  setIsNfcModalVisible(true);
+                }}
+                activeOpacity={0.75}
+              >
                 <Ionicons
                   name="radio"
                   size={12}
@@ -271,7 +287,7 @@ export function ItemDetailModal({
                 <Text style={styles.nfcFloatingBadgeText}>
                   {item.nfc_uid}
                 </Text>
-              </View>
+              </TouchableOpacity>
             ) : null}
           </View>
 
@@ -337,11 +353,34 @@ export function ItemDetailModal({
               </View>
             ) : null}
 
-            {/* NFC Status Section */}
+            {/* NFC Status Section with Interactive Pairing Trigger */}
             <View style={styles.nfcSection}>
-              <Text style={[styles.sectionTitle, { textAlign }]}>
-                {t.modals.clothingPreview.nfcTag}
-              </Text>
+              <View style={[styles.nfcHeaderRow, { flexDirection }]}>
+                <Text style={[styles.sectionTitle, { textAlign }]}>
+                  {t.modals.clothingPreview.nfcTag}
+                </Text>
+                <TouchableOpacity
+                  style={[styles.pairTagChip, { flexDirection }]}
+                  onPress={() => {
+                    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+                    setIsNfcModalVisible(true);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={item.nfc_uid ? 'create-outline' : 'radio-outline'}
+                    size={13}
+                    color={colors.primary}
+                    style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                  />
+                  <Text style={styles.pairTagChipText}>
+                    {item.nfc_uid
+                      ? t.modals.nfcPairing.replaceTagButton
+                      : t.modals.nfcPairing.pairTagButton}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               <View style={[styles.nfcStatusRow, { flexDirection }]}>
                 <Ionicons
                   name={item.nfc_uid ? 'hardware-chip' : 'hardware-chip-outline'}
@@ -457,6 +496,14 @@ export function ItemDetailModal({
             <Text style={styles.toastText}>{toastMessage}</Text>
           </View>
         ) : null}
+
+        {/* NFC Pairing Modal Sheet */}
+        <NfcPairingModal
+          visible={isNfcModalVisible}
+          item={item}
+          onClose={() => setIsNfcModalVisible(false)}
+          onPairSuccess={handleNfcPairSuccess}
+        />
       </SafeAreaView>
     </Modal>
   );
@@ -681,6 +728,25 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
+  },
+  nfcHeaderRow: {
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  pairTagChip: {
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 62, 237, 0.2)',
+    alignItems: 'center',
+  },
+  pairTagChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.primary,
   },
   nfcStatusRow: {
     alignItems: 'center',
