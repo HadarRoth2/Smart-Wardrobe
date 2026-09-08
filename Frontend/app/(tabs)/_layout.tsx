@@ -52,8 +52,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'ראשי',
-          headerTitle: 'מלתחה חכמה',
+          title: 'Home',
+          headerTitle: 'Smart Wardrobe',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color} />
           ),
@@ -62,8 +62,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="closet"
         options={{
-          title: 'ארון',
-          headerTitle: 'הארון שלי',
+          title: 'Closet',
+          headerTitle: 'My Closet',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'grid' : 'grid-outline'} size={24} color={color} />
           ),
@@ -72,8 +72,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="add-item"
         options={{
-          title: 'הוספה',
-          headerTitle: 'הוספת פריט',
+          title: 'Add Item',
+          headerTitle: 'Add Clothing Item',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={24} color={color} />
           ),
@@ -82,8 +82,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="outfits"
         options={{
-          title: 'לוקים',
-          headerTitle: 'הצעות לבוש',
+          title: 'Outfits',
+          headerTitle: 'Outfit Ideas',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={24} color={color} />
           ),
@@ -92,8 +92,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="analytics"
         options={{
-          title: 'קניות',
-          headerTitle: 'המלצות קנייה',
+          title: 'Analytics',
+          headerTitle: 'Smart Shopping',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'bag-handle' : 'bag-handle-outline'} size={24} color={color} />
           ),

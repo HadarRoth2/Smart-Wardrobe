@@ -25,7 +25,7 @@ export function useGapAnalysis(initialParams: GapAnalysisQueryParams = {}) {
       setData(response);
     } catch (err: any) {
       console.error('useGapAnalysis error:', err);
-      setError(err?.message || 'שגיאה בטעינת ניתוח המלתחה');
+      setError(err?.message || 'Failed to load wardrobe analysis');
     } finally {
       setLoading(false);
       setRefreshing(false);
