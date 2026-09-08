@@ -25,13 +25,13 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     const match = /\.(\w+)$/.exec(filename);
     const type = match ? `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}` : 'image/png';
     
-    // Construct multi-part Form Data payload
+    // Construct multi-part Form Data payload (Compatible with Expo SDK 57 WinterCG standard)
     const formData = new FormData();
-    if (Platform.OS === 'web') {
+    try {
       const res = await fetch(imageUri);
       const blob = await res.blob();
       formData.append('file', blob, filename);
-    } else {
+    } catch {
       formData.append('file', {
         uri: imageUri,
         name: filename,

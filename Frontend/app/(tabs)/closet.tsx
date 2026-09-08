@@ -25,22 +25,26 @@ import {
   deleteClothingItem,
 } from '@/services/clothesApi';
 import { logSingleItemWear } from '@/services/personalizationApi';
+import { useLanguage } from '@/context/LanguageContext';
 
-const CATEGORIES = [
-  'All',
-  'Tops',
-  'Bottoms',
-  'Dresses',
-  'Outerwear',
-  'Shoes',
-  'Accessories',
-];
+const CATEGORY_KEYS = [
+  'all',
+  'tops',
+  'bottoms',
+  'one_piece',
+  'outerwear',
+  'shoes',
+  'accessories',
+] as const;
+
+type CategoryKey = typeof CATEGORY_KEYS[number];
 
 export default function ClosetScreen() {
   const router = useRouter();
+  const { t, isRTL, textAlign, flexDirection } = useLanguage();
 
   const [items, setItems] = useState<ClothingItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategoryKey, setSelectedCategoryKey] = useState<CategoryKey>('all');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
@@ -55,7 +59,7 @@ export default function ClosetScreen() {
   };
 
   /**
-   * Load all items from the backend database (no filters on API side to enable local, instant filters)
+   * Load all items from the backend database
    */
   const loadItems = useCallback(async (isPullToRefresh = false) => {
     if (isPullToRefresh) {
@@ -66,143 +70,134 @@ export default function ClosetScreen() {
     setErrorMessage(null);
 
     try {
-      // Fetch all items at once to perform super fast client-side filtering
       const data = await fetchClothingItems(undefined);
       setItems(data);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to load clothing items';
+      const msg = err instanceof Error ? err.message : t.common.error;
       setErrorMessage(msg);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [t.common.error]);
 
-  // Reload closet items automatically whenever the user navigates/switches back to this tab
   useFocusEffect(
     useCallback(() => {
       loadItems();
     }, [loadItems])
   );
 
-  // Compute filtered items instantly in-memory (0ms) and case-insensitive to match AI lower-cased tags
+  const normalizeCategory = (cat?: string): CategoryKey => {
+    if (!cat) return 'all';
+    const c = cat.toLowerCase().trim();
+    if (c.includes('top') || c.includes('shirt')) return 'tops';
+    if (c.includes('bottom') || c.includes('pant') || c.includes('skirt') || c.includes('trouser')) return 'bottoms';
+    if (c.includes('dress') || c.includes('jumpsuit') || c.includes('one_piece') || c.includes('onepiece')) return 'one_piece';
+    if (c.includes('outer') || c.includes('jacket') || c.includes('coat')) return 'outerwear';
+    if (c.includes('shoe') || c.includes('footwear')) return 'shoes';
+    if (c.includes('access') || c.includes('bag') || c.includes('hat') || c.includes('belt')) return 'accessories';
+    return 'all';
+  };
+
+  // Compute filtered items instantly in-memory
   const filteredItems = items.filter((item) => {
-    if (selectedCategory === 'All') return true;
-    return item.category?.toLowerCase() === selectedCategory.toLowerCase();
+    if (selectedCategoryKey === 'all') return true;
+    return normalizeCategory(item.category) === selectedCategoryKey;
   });
 
-
   /**
-   * Toggle between 'In Closet' and 'Laundry' status (Instant 0ms Optimistic UI)
+   * Toggle between 'In Closet' and 'Laundry' status
    */
   const handleToggleClosetStatus = async (item: ClothingItem) => {
-    // Avoid double-tap while request is inflight
     if (updatingIds.has(item.id)) return;
+
+    const previousStatus = item.is_in_closet;
+    const newStatus = !previousStatus;
 
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
-    const newStatus = !item.is_in_closet;
-    const itemId = item.id;
-
-    // 1. Instant 0ms optimistic update
+    // Optimistic UI update
     setItems((prevItems) =>
-      prevItems.map((it) => (it.id === itemId ? { ...it, is_in_closet: newStatus } : it))
+      prevItems.map((it) =>
+        it.id === item.id ? { ...it, is_in_closet: newStatus } : it
+      )
     );
-    setUpdatingIds((prev) => new Set(prev).add(itemId));
+
+    setUpdatingIds((prev) => new Set(prev).add(item.id));
 
     try {
-      const updated = await updateClothingItem(itemId, { is_in_closet: newStatus });
+      await updateClothingItem(item.id, { is_in_closet: newStatus });
+    } catch {
+      // Revert on error
       setItems((prevItems) =>
-        prevItems.map((it) => (it.id === itemId ? { ...it, ...updated } : it))
+        prevItems.map((it) =>
+          it.id === item.id ? { ...it, is_in_closet: previousStatus } : it
+        )
       );
-    } catch (err) {
-      // Rollback on error
-      setItems((prevItems) =>
-        prevItems.map((it) => (it.id === itemId ? { ...it, is_in_closet: !newStatus } : it))
-      );
-      const msg = err instanceof Error ? err.message : 'Failed to update status';
-      if (Platform.OS === 'web') {
-        window.alert(`Error: ${msg}`);
-      } else {
-        Alert.alert('Update Failed', msg);
-      }
+      Alert.alert(t.common.error, t.common.retry);
     } finally {
       setUpdatingIds((prev) => {
         const next = new Set(prev);
-        next.delete(itemId);
+        next.delete(item.id);
         return next;
       });
     }
   };
 
   /**
-   * Confirm and delete item
+   * Delete item with confirmation
    */
   const handleDeleteItem = (item: ClothingItem) => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
 
-    const performDelete = async () => {
-      // Optimistic delete
-      const previousItems = [...items];
-      setItems((prev) => prev.filter((it) => it.id !== item.id));
+    Alert.alert(
+      t.modals.clothingPreview.deleteConfirm,
+      `${t.modals.clothingPreview.deleteConfirmDesc} (${item.name})`,
+      [
+        {
+          text: t.common.cancel,
+          style: 'cancel',
+        },
+        {
+          text: t.common.delete,
+          style: 'destructive',
+          onPress: async () => {
+            const backupItems = [...items];
+            setItems((prev) => prev.filter((it) => it.id !== item.id));
 
-      try {
-        await deleteClothingItem(item.id);
-      } catch (err) {
-        // Rollback
-        setItems(previousItems);
-        const msg = err instanceof Error ? err.message : 'Failed to delete item';
-        if (Platform.OS === 'web') {
-          window.alert(`Error: ${msg}`);
-        } else {
-          Alert.alert('Delete Failed', msg);
-        }
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm(`Are you sure you want to delete "${item.name}" from your wardrobe?`)) {
-        performDelete();
-      }
-    } else {
-      Alert.alert(
-        'Delete Item',
-        `Are you sure you want to delete "${item.name}" from your wardrobe?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: performDelete,
+            try {
+              await deleteClothingItem(item.id);
+            } catch {
+              setItems(backupItems);
+              Alert.alert(t.common.error, t.common.retry);
+            }
           },
-        ]
-      );
-    }
+        },
+      ]
+    );
   };
 
   /**
-   * Log wear event for single garment
+   * Log wear event for single item
    */
   const handleLogItemWear = async (item: ClothingItem) => {
-    if (loggingWearId === item.id || loggedWearIds.has(item.id)) return;
+    if (loggedWearIds.has(item.id) || loggingWearId === item.id) return;
+
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setLoggingWearId(item.id);
+
     try {
       await logSingleItemWear(item.id);
       setLoggedWearIds((prev) => new Set(prev).add(item.id));
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+
       if (Platform.OS === 'web') {
-        window.alert(`"${item.name}" נרשם כנלבש היום ✓`);
+        window.alert(t.closet.itemCard.wornSuccess);
       } else {
-        Alert.alert('נלבש היום ✓', `"${item.name}" נרשם בלוג הלבישות היומי שלך בהצלחה.`);
+        Alert.alert('✨', t.closet.itemCard.wornSuccess);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'רישום הלבישה נכשל';
-      if (Platform.OS === 'web') {
-        window.alert(`שגיאה: ${msg}`);
-      } else {
-        Alert.alert('שגיאה ברישום', msg);
-      }
+      const msg = err instanceof Error ? err.message : t.common.error;
+      Alert.alert(t.common.error, msg);
     } finally {
       setLoggingWearId(null);
     }
@@ -213,10 +208,12 @@ export default function ClosetScreen() {
    */
   const renderClothingCard = ({ item }: { item: ClothingItem }) => {
     const isUpdating = updatingIds.has(item.id);
+    const catKey = normalizeCategory(item.category);
+    const displayCategory = t.closet.categories[catKey] ?? item.category;
 
     return (
       <View style={styles.card}>
-        {/* Image Container with cutout preview */}
+        {/* Image Container */}
         <View style={styles.imageWrapper}>
           <Image
             source={{ uri: item.image_url }}
@@ -248,29 +245,23 @@ export default function ClosetScreen() {
 
         {/* Card Info Section */}
         <View style={styles.cardContent}>
-          <Text style={styles.itemName} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={[styles.itemName, { textAlign }]} numberOfLines={1} ellipsizeMode="tail">
             {item.name}
           </Text>
 
-          <View style={styles.badgeRow}>
+          <View style={[styles.badgeRow, { flexDirection }]}>
             {/* Category Tag */}
             <View style={styles.categoryBadge}>
-              <Text style={styles.categoryBadgeText}>{item.category}</Text>
+              <Text style={styles.categoryBadgeText}>{displayCategory}</Text>
             </View>
-
-            {/* Season Tag */}
-            {item.season ? (
-              <View style={styles.seasonBadge}>
-                <Text style={styles.seasonBadgeText}>{item.season}</Text>
-              </View>
-            ) : null}
           </View>
 
-          <View style={styles.cardActionsRow}>
+          <View style={[styles.cardActionsRow, { flexDirection }]}>
             {/* Status Toggle Pill Button */}
             <TouchableOpacity
               style={[
                 styles.statusToggle,
+                { flexDirection },
                 item.is_in_closet ? styles.statusInCloset : styles.statusLaundry,
                 isUpdating && { opacity: 0.8 },
               ]}
@@ -279,9 +270,9 @@ export default function ClosetScreen() {
             >
               <Ionicons
                 name={item.is_in_closet ? 'checkmark-circle' : 'refresh-circle'}
-                size={14}
+                size={13}
                 color={item.is_in_closet ? colors.success : colors.warning}
-                style={styles.statusIcon}
+                style={isRTL ? styles.statusIconRTL : styles.statusIconLTR}
               />
               <Text
                 style={[
@@ -290,8 +281,10 @@ export default function ClosetScreen() {
                     ? styles.statusTextInCloset
                     : styles.statusTextLaundry,
                 ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
               >
-                {item.is_in_closet ? 'בארון' : 'בכביסה'}
+                {item.is_in_closet ? t.closet.itemCard.inClosetBadge : t.closet.itemCard.laundryBadge}
               </Text>
             </TouchableOpacity>
 
@@ -299,6 +292,7 @@ export default function ClosetScreen() {
             <TouchableOpacity
               style={[
                 styles.wearTodayButton,
+                { flexDirection },
                 loggedWearIds.has(item.id) && styles.wearTodayButtonActive,
               ]}
               onPress={() => handleLogItemWear(item)}
@@ -311,16 +305,19 @@ export default function ClosetScreen() {
                 <>
                   <Ionicons
                     name={loggedWearIds.has(item.id) ? 'checkmark-circle' : 'shirt'}
-                    size={12}
+                    size={11}
                     color={loggedWearIds.has(item.id) ? '#FFFFFF' : colors.primary}
+                    style={isRTL ? { marginLeft: 3 } : { marginRight: 3 }}
                   />
                   <Text
                     style={[
                       styles.wearTodayButtonText,
                       loggedWearIds.has(item.id) && styles.wearTodayButtonTextActive,
                     ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
                   >
-                    {loggedWearIds.has(item.id) ? 'נלבש' : 'לבשתי'}
+                    {loggedWearIds.has(item.id) ? t.closet.itemCard.woreToday : t.closet.itemCard.markWorn}
                   </Text>
                 </>
               )}
@@ -337,28 +334,33 @@ export default function ClosetScreen() {
   const renderEmptyState = () => {
     if (isLoading) return null;
 
+    const selectedCategoryLabel = t.closet.categories[selectedCategoryKey];
+
     return (
       <View style={styles.emptyContainer}>
         <View style={styles.emptyIconCircle}>
           <Ionicons name="shirt-outline" size={56} color={colors.textSecondary} />
         </View>
-        <Text style={styles.emptyTitle}>
-          {selectedCategory === 'All'
-            ? 'Your Closet is Empty'
-            : `No ${selectedCategory} Found`}
+        <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>
+          {selectedCategoryKey === 'all'
+            ? t.closet.emptyTitle
+            : `${selectedCategoryLabel} - ${t.closet.emptyTitle}`}
         </Text>
-        <Text style={styles.emptySubtitle}>
-          {selectedCategory === 'All'
-            ? 'Start digitizing your wardrobe by adding your first clothing item.'
-            : `You haven't added any items under "${selectedCategory}" yet.`}
+        <Text style={[styles.emptySubtitle, { textAlign: 'center' }]}>
+          {t.closet.emptySubtitle}
         </Text>
         <TouchableOpacity
-          style={styles.emptyButton}
+          style={[styles.emptyButton, { flexDirection }]}
           onPress={() => router.push('/add-item')}
           activeOpacity={0.8}
         >
-          <Ionicons name="add-outline" size={20} color="#FFFFFF" style={styles.buttonIcon} />
-          <Text style={styles.emptyButtonText}>Add New Item</Text>
+          <Ionicons
+            name="add-outline"
+            size={20}
+            color="#FFFFFF"
+            style={isRTL ? styles.buttonIconRTL : styles.buttonIconLTR}
+          />
+          <Text style={styles.emptyButtonText}>{t.closet.emptyAddBtn}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -368,17 +370,18 @@ export default function ClosetScreen() {
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         {/* Top Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, { flexDirection }]}>
           <View>
-            <Text style={styles.headerTitle}>My Closet</Text>
-            <Text style={styles.headerSubtitle}>
-              {items.length} {items.length === 1 ? 'item' : 'items'} in wardrobe
+            <Text style={[styles.headerTitle, { textAlign }]}>{t.closet.title}</Text>
+            <Text style={[styles.headerSubtitle, { textAlign }]}>
+              {items.length} {t.closet.itemsCount}
             </Text>
           </View>
           <TouchableOpacity
             style={styles.headerAddButton}
             onPress={() => router.push('/add-item')}
             activeOpacity={0.8}
+            accessibilityLabel={t.addItem.title}
           >
             <Ionicons name="add" size={22} color="#FFFFFF" />
           </TouchableOpacity>
@@ -389,20 +392,21 @@ export default function ClosetScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterScrollContent}
+            contentContainerStyle={[styles.filterScrollContent, { flexDirection }]}
           >
-            {CATEGORIES.map((category) => {
-              const isSelected = selectedCategory === category;
+            {CATEGORY_KEYS.map((catKey) => {
+              const isSelected = selectedCategoryKey === catKey;
+              const label = t.closet.categories[catKey];
               return (
                 <TouchableOpacity
-                  key={category}
+                  key={catKey}
                   style={[
                     styles.filterPill,
                     isSelected ? styles.filterPillActive : styles.filterPillInactive,
                   ]}
                   onPress={() => {
                     triggerHaptic();
-                    setSelectedCategory(category);
+                    setSelectedCategoryKey(catKey);
                   }}
                   activeOpacity={0.7}
                 >
@@ -412,7 +416,7 @@ export default function ClosetScreen() {
                       isSelected ? styles.filterPillTextActive : styles.filterPillTextInactive,
                     ]}
                   >
-                    {category}
+                    {label}
                   </Text>
                 </TouchableOpacity>
               );
@@ -422,13 +426,13 @@ export default function ClosetScreen() {
 
         {/* Error Banner */}
         {errorMessage && (
-          <View style={styles.errorBanner}>
+          <View style={[styles.errorBanner, { flexDirection }]}>
             <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-            <Text style={styles.errorText} numberOfLines={2}>
+            <Text style={[styles.errorText, { textAlign }]} numberOfLines={2}>
               {errorMessage}
             </Text>
             <TouchableOpacity onPress={() => loadItems()} style={styles.retryButton}>
-              <Text style={styles.retryButtonText}>Retry</Text>
+              <Text style={styles.retryButtonText}>{t.common.retry}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -437,7 +441,7 @@ export default function ClosetScreen() {
         {isLoading && items.length === 0 ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingText}>Loading your wardrobe...</Text>
+            <Text style={styles.loadingText}>{t.common.loading}</Text>
           </View>
         ) : (
           <FlatList
@@ -448,6 +452,7 @@ export default function ClosetScreen() {
             columnWrapperStyle={styles.gridRow}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            ListEmptyComponent={renderEmptyState}
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
@@ -456,7 +461,6 @@ export default function ClosetScreen() {
                 colors={[colors.primary]}
               />
             }
-            ListEmptyComponent={renderEmptyState}
           />
         )}
       </SafeAreaView>
@@ -473,43 +477,42 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '800',
     color: colors.textPrimary,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.textSecondary,
     fontWeight: '500',
     marginTop: 2,
   },
   headerAddButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
     shadowRadius: 6,
     elevation: 3,
   },
   filterSection: {
-    marginVertical: 10,
+    marginBottom: 12,
   },
   filterScrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     gap: 8,
   },
   filterPill: {
@@ -527,7 +530,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   filterPillText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
   filterPillTextActive: {
@@ -536,20 +539,235 @@ const styles = StyleSheet.create({
   filterPillTextInactive: {
     color: colors.textSecondary,
   },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.dangerLight,
+  listContent: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    marginHorizontal: 20,
-    marginBottom: 10,
+    paddingBottom: 40,
+    flexGrow: 1,
+  },
+  gridRow: {
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  card: {
+    width: '48%',
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  imageWrapper: {
+    height: 140,
+    backgroundColor: '#F8FAFC',
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemImage: {
+    width: '100%',
+    height: '100%',
+  },
+  colorDot: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  deleteButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  cardContent: {
+    padding: 10,
+  },
+  itemName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: 6,
+  },
+  badgeRow: {
+    flexWrap: 'wrap',
+    gap: 4,
+    marginBottom: 8,
+  },
+  categoryBadge: {
+    backgroundColor: 'rgba(124, 62, 237, 0.08)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  categoryBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  seasonBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  seasonBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  cardActionsRow: {
+    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 2,
+  },
+  statusToggle: {
+    flex: 1,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 0,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+  },
+  statusInCloset: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+  },
+  statusLaundry: {
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+  },
+  statusIconLTR: {
+    marginRight: 2,
+  },
+  statusIconRTL: {
+    marginLeft: 2,
+  },
+  statusToggleText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  statusTextInCloset: {
+    color: colors.success,
+  },
+  statusTextLaundry: {
+    color: colors.warning,
+  },
+  wearTodayButton: {
+    flex: 1,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 0,
+    paddingHorizontal: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 62, 237, 0.3)',
+    backgroundColor: 'rgba(124, 62, 237, 0.05)',
+  },
+  wearTodayButtonActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  wearTodayButtonText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.primary,
+    textAlign: 'center',
+  },
+  wearTodayButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 24,
+  },
+  emptyIconCircle: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: 'rgba(100, 116, 139, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginBottom: 6,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    marginBottom: 24,
+    lineHeight: 18,
+  },
+  emptyButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  emptyButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  buttonIconLTR: {
+    marginRight: 6,
+  },
+  buttonIconRTL: {
+    marginLeft: 6,
+  },
+  errorBanner: {
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: colors.danger,
     borderRadius: 10,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 10,
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
   errorText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     color: colors.danger,
     fontWeight: '500',
   },
@@ -561,234 +779,19 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 32,
-    flexGrow: 1,
-  },
-  gridRow: {
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  card: {
-    width: '48%',
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  imageWrapper: {
-    width: '100%',
-    height: 160,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  itemImage: {
-    width: '90%',
-    height: '90%',
-  },
-  colorDot: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  deleteButton: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  cardContent: {
-    padding: 12,
-  },
-  itemName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 6,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  categoryBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-  },
-  categoryBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  seasonBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: '#F3F4F6',
-  },
-  seasonBadgeText: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  cardActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  statusToggle: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  statusInCloset: {
-    backgroundColor: colors.successLight,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  statusLaundry: {
-    backgroundColor: colors.warningLight,
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-  },
-  statusIcon: {
-    marginRight: 4,
-  },
-  statusToggleText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statusTextInCloset: {
-    color: colors.success,
-  },
-  statusTextLaundry: {
-    color: colors.warning,
-  },
-  wearTodayButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.3)',
-    backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    gap: 3,
-  },
-  wearTodayButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  wearTodayButtonText: {
     fontSize: 11,
     fontWeight: '700',
-    color: colors.primary,
-  },
-  wearTodayButtonTextActive: {
-    color: '#FFFFFF',
   },
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 64,
+    paddingTop: 60,
+    gap: 12,
   },
   loadingText: {
-    marginTop: 12,
     fontSize: 14,
     color: colors.textSecondary,
     fontWeight: '500',
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-    paddingTop: 64,
-  },
-  emptyIconCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  emptyButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  emptyButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  buttonIcon: {
-    marginRight: 6,
   },
 });

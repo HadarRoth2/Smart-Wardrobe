@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface OutfitActionToolbarProps {
   isFavorite?: boolean;
@@ -27,6 +28,8 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   onLike,
   onDislike,
 }) => {
+  const { t, flexDirection } = useLanguage();
+
   const handleFavoritePress = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -76,7 +79,7 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   return (
     <View style={styles.toolbarContainer}>
       {/* 1. Quick Feedback Actions Row (4 Equal Icon Buttons) */}
-      <View style={styles.secondaryRow}>
+      <View style={[styles.secondaryRow, { flexDirection }]}>
         {/* Shuffle All Icon Button */}
         <TouchableOpacity
           style={styles.actionIconButton}
@@ -139,6 +142,7 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
       <TouchableOpacity
         style={[
           styles.primaryActionButton,
+          { flexDirection },
           isWearingToday && styles.activeWearingButton,
           isLoggingWear && styles.disabledWearingButton,
         ]}
@@ -157,7 +161,7 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
               style={styles.primaryIcon}
             />
             <Text style={styles.primaryActionText}>
-              {isWearingToday ? 'נלבש היום ✓' : 'לבשתי היום את הלוק'}
+              {isWearingToday ? `✓ ${t.outfits.toolbar.wornSuccess}` : t.outfits.toolbar.woreThisToday}
             </Text>
           </>
         )}
@@ -174,7 +178,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   secondaryRow: {
-    flexDirection: 'row-reverse', // RTL alignment
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
@@ -207,7 +210,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239, 68, 68, 0.12)',
   },
   primaryActionButton: {
-    flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',
     height: 46,
@@ -229,7 +231,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   primaryIcon: {
-    marginLeft: 2,
+    marginHorizontal: 2,
   },
   primaryActionText: {
     fontSize: 14,

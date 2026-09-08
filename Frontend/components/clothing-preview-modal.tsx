@@ -3,6 +3,8 @@ import { StyleSheet, View, Text, Modal, Image, TextInput, TouchableOpacity, Scro
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { ClothingAnalysisResponse } from '@/services/clothing-api';
+import { useLanguage } from '@/context/LanguageContext';
+import { getLocalizedCategory } from '@/components/outfits/OutfitCollageCanvas';
 
 interface ClothingPreviewModalProps {
   visible: boolean;
@@ -19,6 +21,7 @@ export function ClothingPreviewModal({
   onRetake,
   isSaving = false,
 }: ClothingPreviewModalProps) {
+  const { t, textAlign, flexDirection, isRTL } = useLanguage();
   const [name, setName] = useState('');
 
   useEffect(() => {
@@ -45,9 +48,9 @@ export function ClothingPreviewModal({
             showsVerticalScrollIndicator={false}
           >
             {/* Header */}
-            <View style={styles.header}>
-              <Text style={styles.title}>Review Item</Text>
-              <Text style={styles.subtitle}>AI identified the following details</Text>
+            <View style={[styles.header, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
+              <Text style={[styles.title, { textAlign }]}>{t.modals.clothingPreview.title}</Text>
+              <Text style={[styles.subtitle, { textAlign }]}>{t.addItem.aiProcessingDesc}</Text>
             </View>
 
             {/* Background-Removed Image Card */}
@@ -60,38 +63,38 @@ export function ClothingPreviewModal({
 
             {/* Editable Name Field */}
             <View style={styles.inputSection}>
-              <Text style={styles.sectionLabel}>Name</Text>
+              <Text style={[styles.sectionLabel, { textAlign }]}>{t.addItem.itemNameLabel}</Text>
               <TextInput
-                style={styles.nameInput}
+                style={[styles.nameInput, { textAlign }]}
                 value={name}
                 onChangeText={setName}
-                placeholder="Enter item name..."
+                placeholder={t.addItem.itemNamePlaceholder}
                 placeholderTextColor="#94A3B8"
               />
             </View>
 
             {/* Metadata Rows */}
             <View style={styles.metadataSection}>
-              <Text style={styles.sectionLabel}>Attributes</Text>
+              <Text style={[styles.sectionLabel, { textAlign }]}>{t.modals.clothingPreview.category}</Text>
               
-              <View style={styles.badgeRow}>
+              <View style={[styles.badgeRow, { flexDirection }]}>
                 {/* Category Badge */}
-                <View style={styles.badge}>
+                <View style={[styles.badge, { flexDirection }]}>
                   <Ionicons name="pricetag-outline" size={14} color={colors.primary} style={styles.badgeIcon} />
-                  <Text style={styles.badgeText}>{analysisResult.category}</Text>
+                  <Text style={styles.badgeText}>{getLocalizedCategory(analysisResult.category, t)}</Text>
                 </View>
 
                 {/* Season Badge */}
-                <View style={styles.badge}>
+                <View style={[styles.badge, { flexDirection }]}>
                   <Ionicons name="sunny-outline" size={14} color="#F59E0B" style={styles.badgeIcon} />
                   <Text style={styles.badgeText}>{analysisResult.season}</Text>
                 </View>
               </View>
 
               {/* Color Swatch */}
-              <View style={styles.colorRow}>
-                <Text style={styles.colorLabel}>Dominant Color:</Text>
-                <View style={styles.colorBadge}>
+              <View style={[styles.colorRow, { flexDirection }]}>
+                <Text style={styles.colorLabel}>{t.addItem.colorLabel}:</Text>
+                <View style={[styles.colorBadge, { flexDirection }]}>
                   <View style={[styles.colorCircle, { backgroundColor: analysisResult.color_hex }]} />
                   <Text style={styles.colorText}>{analysisResult.color_hex.toUpperCase()}</Text>
                 </View>
@@ -101,8 +104,8 @@ export function ClothingPreviewModal({
             {/* Style Tags Container */}
             {analysisResult.style_tags && analysisResult.style_tags.length > 0 && (
               <View style={styles.tagsSection}>
-                <Text style={styles.sectionLabel}>Style Tags</Text>
-                <View style={styles.tagWrapper}>
+                <Text style={[styles.sectionLabel, { textAlign }]}>{t.addItem.styleTagsLabel}</Text>
+                <View style={[styles.tagWrapper, { flexDirection }]}>
                   {analysisResult.style_tags.map((tag, idx) => (
                     <View key={idx} style={styles.tagPill}>
                       <Text style={styles.tagText}>#{tag}</Text>
@@ -115,7 +118,7 @@ export function ClothingPreviewModal({
             {/* Action Buttons */}
             <View style={styles.footer}>
               <TouchableOpacity 
-                style={[styles.saveButton, isSaving ? styles.buttonDisabled : null]} 
+                style={[styles.saveButton, { flexDirection }, isSaving ? styles.buttonDisabled : null]} 
                 onPress={() => onConfirm(name)}
                 disabled={isSaving}
                 activeOpacity={0.8}
@@ -126,18 +129,18 @@ export function ClothingPreviewModal({
                   <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={styles.buttonIcon} />
                 )}
                 <Text style={styles.saveButtonText}>
-                  {isSaving ? 'Saving to Closet...' : 'Save to Closet'}
+                  {isSaving ? t.addItem.saving : t.addItem.saveButton}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity 
-                style={[styles.discardButton, isSaving ? styles.buttonDisabled : null]} 
+                style={[styles.discardButton, { flexDirection }, isSaving ? styles.buttonDisabled : null]} 
                 onPress={onRetake}
                 disabled={isSaving}
                 activeOpacity={0.7}
               >
                 <Ionicons name="trash-outline" size={20} color="#EF4444" style={styles.buttonIcon} />
-                <Text style={styles.discardButtonText}>Retake / Discard</Text>
+                <Text style={styles.discardButtonText}>{t.common.cancel}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>

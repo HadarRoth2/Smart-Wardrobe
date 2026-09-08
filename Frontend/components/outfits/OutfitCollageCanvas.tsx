@@ -3,6 +3,8 @@ import { StyleSheet, View, Text, TouchableOpacity, Image, ActivityIndicator } fr
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { OutfitItem } from '@/services/recommendationApi';
+import { useLanguage } from '@/context/LanguageContext';
+import { TranslationDictionary } from '@/constants/translations';
 
 interface OutfitCollageCanvasProps {
   items: OutfitItem[];
@@ -11,6 +13,17 @@ interface OutfitCollageCanvasProps {
   onPressItem?: (item: OutfitItem) => void;
   shufflingCategory?: string | null;
 }
+
+export const getLocalizedCategory = (cat: string, t: TranslationDictionary): string => {
+  const c = (cat || '').toLowerCase().trim();
+  if (c.includes('top') || c.includes('shirt')) return t.closet.categories.tops;
+  if (c.includes('bottom') || c.includes('pant') || c.includes('skirt') || c.includes('trouser')) return t.closet.categories.bottoms;
+  if (c.includes('shoe') || c.includes('footwear')) return t.closet.categories.shoes;
+  if (c.includes('outerwear') || c.includes('jacket') || c.includes('coat')) return t.closet.categories.outerwear;
+  if (c.includes('dress') || c.includes('jumpsuit') || c.includes('one_piece') || c.includes('onepiece')) return t.closet.categories.one_piece;
+  if (c.includes('access')) return t.closet.categories.accessories;
+  return t.tabs.closet;
+};
 
 export const getCategoryHebrew = (cat: string): string => {
   const c = (cat || '').toLowerCase().trim();
@@ -29,8 +42,10 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
   onPressItem,
   shufflingCategory,
 }) => {
+  const { t, flexDirection } = useLanguage();
+
   const renderSlotCard = (item: OutfitItem, customStyle?: any) => {
-    const categoryLabel = getCategoryHebrew(item.category);
+    const categoryLabel = getLocalizedCategory(item.category, t);
 
     return (
       <View key={item.id} style={[styles.slotCard, customStyle]}>
@@ -94,7 +109,7 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
     if (items.length === 2) {
       // 2 Items: Perfectly balanced 2-column side-by-side row
       return (
-        <View style={styles.twoItemsRow}>
+        <View style={[styles.twoItemsRow, { flexDirection }]}>
           {renderSlotCard(items[0], styles.halfCard)}
           {renderSlotCard(items[1], styles.halfCard)}
         </View>
@@ -105,7 +120,7 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
       // 3 Items: Symmetric balanced magazine layout (Top: 2 items, Bottom: 1 centered item of exact same card size)
       return (
         <View style={styles.threeItemsContainer}>
-          <View style={styles.twoItemsRow}>
+          <View style={[styles.twoItemsRow, { flexDirection }]}>
             {renderSlotCard(items[0], styles.halfCard)}
             {renderSlotCard(items[1], styles.halfCard)}
           </View>
@@ -119,12 +134,12 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
     // 4 Items: Balanced 2x2 Grid
     return (
       <View style={styles.grid2x2}>
-        <View style={styles.twoItemsRow}>
+        <View style={[styles.twoItemsRow, { flexDirection }]}>
           {renderSlotCard(items[0], styles.halfCard)}
           {renderSlotCard(items[1], styles.halfCard)}
         </View>
         {items.length > 2 && (
-          <View style={styles.twoItemsRow}>
+          <View style={[styles.twoItemsRow, { flexDirection }]}>
             {renderSlotCard(items[2], styles.halfCard)}
             {items[3] ? renderSlotCard(items[3], styles.halfCard) : <View style={styles.halfCard} />}
           </View>
@@ -158,7 +173,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   twoItemsRow: {
-    flexDirection: 'row-reverse',
     justifyContent: 'space-between',
     gap: 10,
     width: '100%',
@@ -250,7 +264,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'rgba(255, 255, 255, 0.8)',
     alignItems: 'center',
     justifyContent: 'center',

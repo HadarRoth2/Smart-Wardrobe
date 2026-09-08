@@ -32,9 +32,10 @@ import {
   getFavoriteOutfits,
 } from '@/services/recommendationApi';
 import { usePersonalization } from '@/hooks/usePersonalization';
-import { OutfitCollageCanvas, getCategoryHebrew } from '@/components/outfits/OutfitCollageCanvas';
+import { OutfitCollageCanvas, getLocalizedCategory } from '@/components/outfits/OutfitCollageCanvas';
 import { StylistRationaleCard } from '@/components/outfits/StylistRationaleCard';
 import { OutfitActionToolbar } from '@/components/outfits/OutfitActionToolbar';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface WeatherData {
   temperature: number;
@@ -65,16 +66,8 @@ interface ParseContextResponse {
   timestamp: string;
 }
 
-const SUGGESTIONS = [
-  { label: 'דייט בערב', icon: '🌌', text: 'הולכת לדייט בערב, משהו אלגנטי ורומנטי' },
-  { label: 'ראיון עבודה', icon: '💼', text: 'מיועד לראיון עבודה רשמי ומרשים' },
-  { label: 'יום גשום', icon: '🌧️', text: 'לבוש מתאים ליום גשום וקר בחוץ' },
-  { label: 'אירוע חגיגי', icon: '✨', text: 'הולכת לאירוע חגיגי, מראה פורמלי ויוקרתי' },
-  { label: 'קפה קליל', icon: '☕', text: 'יוצאת לבית קפה, מראה קז׳ואל יומיומי ונוח' },
-  { label: 'ספורט בחוץ', icon: '🏃‍♀️', text: 'אימון כושר ספורטיבי בחוץ' },
-];
-
 export default function OutfitsScreen() {
+  const { t, textAlign, flexDirection, isRTL } = useLanguage();
   const [prompt, setPrompt] = useState('');
   const [selectedChipIndex, setSelectedChipIndex] = useState<number | null>(null);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -147,7 +140,7 @@ export default function OutfitsScreen() {
   const handleDeleteSavedOutfit = async (outfit: OutfitRecommendation) => {
     try {
       const currentItemIds = outfit.items.map(item => item.id);
-      showToast('מסיר מהמועדפים...');
+      showToast(t.common.loading);
       
       await toggleFavoriteOutfit({
         item_ids: currentItemIds,
@@ -167,10 +160,10 @@ export default function OutfitsScreen() {
         rationale: fav.rationale
       }));
       setOutfits(updatedOutfits);
-      showToast('הלוק הוסר מהמועדפים');
+      showToast(t.common.success);
     } catch (err: any) {
       console.warn('handleDeleteSavedOutfit failed:', err);
-      showToast('מחיקה נכשלה ❌');
+      showToast(`${t.common.error} ❌`);
     }
   };
 
@@ -232,7 +225,7 @@ export default function OutfitsScreen() {
       } catch (err) {
         console.warn('Failed to refresh saved outfits:', err);
         if (dbFavorites.length === 0) {
-          showToast('טעינת מועדפים נכשלה ❌');
+          showToast(`${t.common.error} ❌`);
         }
       } finally {
         setLoading(false);
@@ -303,7 +296,7 @@ export default function OutfitsScreen() {
       });
 
       if (!contextResponse.ok) {
-        throw new Error('שגיאה בניתוח ההקשר ומזג האוויר');
+        throw new Error(t.common.error);
       }
 
       const parseResult: ParseContextResponse = await contextResponse.json();
@@ -330,7 +323,7 @@ export default function OutfitsScreen() {
       }
     } catch (error: any) {
       console.error('triggerPipelineForPrompt failed:', error);
-      Alert.alert('שגיאה ❌', error.message || 'שגיאה בחיבור לשרת או בניתוח הנתונים. אנא נסי שוב.');
+      Alert.alert(t.common.error, error.message || t.common.error);
       setResult(null);
       setOutfits([]);
     } finally {
@@ -351,7 +344,7 @@ export default function OutfitsScreen() {
 
   const handleInputChange = (text: string) => {
     setPrompt(text);
-    if (selectedChipIndex !== null && text !== SUGGESTIONS[selectedChipIndex].text) {
+    if (selectedChipIndex !== null && text !== t.outfits.suggestions[selectedChipIndex]?.text) {
       setSelectedChipIndex(null);
     }
   };
@@ -419,7 +412,7 @@ export default function OutfitsScreen() {
       const currentItemIds = currentOutfit.items.map(item => item.id);
       const isFav = isCurrentOutfitFavorited();
       
-      showToast(isFav ? 'מסיר מהמועדפים...' : 'שומר במועדפים... ❤️');
+      showToast(isFav ? `${t.common.loading}` : `${t.outfits.toolbar.favorited} ❤️`);
       
       const response = await toggleFavoriteOutfit({
         item_ids: currentItemIds,
@@ -431,9 +424,9 @@ export default function OutfitsScreen() {
       setDbFavorites(favList);
       
       if (response.status === 'added') {
-        showToast('הלוק נשמר במועדפים! ❤️');
+        showToast(`${t.outfits.toolbar.favorited} ❤️`);
       } else {
-        showToast('הלוק הוסר מהמועדפים');
+        showToast(t.common.success);
         if (activeTab === 'saved') {
           const updatedOutfits = favList.map(fav => ({
             items: fav.items,
@@ -451,7 +444,7 @@ export default function OutfitsScreen() {
       }
     } catch (err: any) {
       console.warn('handleToggleFavorite failed:', err);
-      showToast('פעולה נכשלה ❌');
+      showToast(`${t.common.error} ❌`);
     }
   };
 
@@ -459,7 +452,7 @@ export default function OutfitsScreen() {
     if (!currentOutfit) return;
     try {
       setShufflingCategory(category);
-      showToast('מחפש פריט חלופי מתאים בארון... 🔄');
+      showToast(t.common.loading);
       const currentItemIds = currentOutfit.items.map(item => item.id);
       
       const response = await shuffleOutfitSlot({
@@ -486,7 +479,7 @@ export default function OutfitsScreen() {
       };
 
       setOutfits(updatedOutfits);
-      showToast('הפריט הוחלף בהצלחה! 🔄');
+      showToast(t.common.success);
 
       // Record swap in background
       if (response.replacement_item?.id) {
@@ -498,7 +491,7 @@ export default function OutfitsScreen() {
       }
     } catch (err: any) {
       console.warn('handleShuffleItemSlot failed:', err);
-      showToast(err.message || 'לא נמצא פריט חלופי מתאים בארון ❌');
+      showToast(err.message || `${t.common.error} ❌`);
     } finally {
       setShufflingCategory(null);
     }
@@ -514,14 +507,14 @@ export default function OutfitsScreen() {
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         {/* Tab Segment Selector */}
-        <View style={styles.segmentContainer}>
+        <View style={[styles.segmentContainer, { flexDirection }]}>
           <TouchableOpacity
             style={[styles.segmentButton, activeTab === 'recommended' && styles.activeSegmentButton]}
             onPress={() => handleTabChange('recommended')}
             activeOpacity={0.8}
           >
             <Text style={[styles.segmentText, activeTab === 'recommended' && styles.activeSegmentText]}>
-              התאמת לוקים 🪄
+              {t.outfits.tabRecommended}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -530,7 +523,7 @@ export default function OutfitsScreen() {
             activeOpacity={0.8}
           >
             <Text style={[styles.segmentText, activeTab === 'saved' && styles.activeSegmentText]}>
-              לוקים שמורים ❤️
+              {t.outfits.tabSaved}
             </Text>
           </TouchableOpacity>
         </View>
@@ -545,27 +538,27 @@ export default function OutfitsScreen() {
             {loading ? (
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={colors.secondary} />
-                <Text style={styles.loadingText}>טוען לוקים שמורים...</Text>
+                <Text style={styles.loadingText}>{t.outfits.loadingSaved}</Text>
               </View>
             ) : outfits.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <View style={styles.emptyIconCircle}>
                   <Ionicons name="heart-outline" size={48} color={colors.primary} />
                 </View>
-                <Text style={styles.emptyTitle}>אין לוקים שמורים עדיין</Text>
+                <Text style={styles.emptyTitle}>{t.outfits.emptySavedTitle}</Text>
                 <Text style={styles.emptySubtitle}>
-                  לחצי על הלב ❤️ בלוקים המומלצים כדי שמור אותם ישירות לבסיס הנתונים שלך.
+                  {t.outfits.emptySavedSubtitle}
                 </Text>
               </View>
             ) : (
               <View style={styles.resultsInner}>
-                <View style={styles.titleContainer}>
-                  <Text style={styles.screenTitle}>הלוקים השמורים שלך</Text>
-                  <Text style={styles.screenSubtitle}>שילובי הבגדים ששמרת בבסיס הנתונים</Text>
+                <View style={[styles.titleContainer, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
+                  <Text style={[styles.screenTitle, { textAlign }]}>{t.outfits.savedTitle}</Text>
+                  <Text style={[styles.screenSubtitle, { textAlign }]}>{t.outfits.savedSubtitle}</Text>
                 </View>
 
                 {/* Grid container with 2 columns */}
-                <View style={styles.gridContainer}>
+                <View style={[styles.gridContainer, { flexDirection }]}>
                   {outfits.map((outfit, index) => {
                     const mappedPercentage = getMappedScorePercentage(outfit.total_score);
                     return (
@@ -576,7 +569,7 @@ export default function OutfitsScreen() {
                         onPress={() => setSelectedSavedOutfit(outfit)}
                       >
                         {/* Mini Collage Grid (2x2) */}
-                        <View style={styles.miniCollage}>
+                        <View style={[styles.miniCollage, { flexDirection }]}>
                           {outfit.items.slice(0, 4).map((item) => (
                             <Image
                               key={item.id}
@@ -591,8 +584,8 @@ export default function OutfitsScreen() {
                         </View>
 
                         {/* Card Info Overlay */}
-                        <View style={styles.gridCardFooter}>
-                          <Text style={styles.gridScoreLabel}>{mappedPercentage}% התאמה</Text>
+                        <View style={[styles.gridCardFooter, { flexDirection }]}>
+                          <Text style={styles.gridScoreLabel}>{mappedPercentage}% {t.outfits.matchScore.compatibility}</Text>
                           
                           {/* Trash Delete Button */}
                           <TouchableOpacity
@@ -623,11 +616,11 @@ export default function OutfitsScreen() {
               <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
                 
                 {/* 1. Compact Minimalist Weather Pill */}
-                <View style={styles.compactWeatherPill}>
+                <View style={[styles.compactWeatherPill, { flexDirection }]}>
                   <Ionicons name="location-sharp" size={14} color={colors.primary} />
                   <Text style={styles.compactWeatherText}>
                     {cityName ? `${cityName} • ` : ''}
-                    {temp !== null ? `${Math.round(temp)}°C` : 'מתחבר למזג אוויר...'}
+                    {temp !== null ? `${Math.round(temp)}°C` : t.home.weatherWidget.locationLoading}
                   </Text>
                   <Text style={styles.compactWeatherEmoji}>
                     {weatherCode !== null && weatherCode > 50 ? '🌧️' : '☀️'}
@@ -636,22 +629,23 @@ export default function OutfitsScreen() {
 
                 {/* 2. Clean Hero Header */}
                 <View style={styles.cleanHeader}>
-                  <Text style={styles.cleanMainTitle}>מה נלבש היום? ✨</Text>
+                  <Text style={styles.cleanMainTitle}>{t.outfits.headerTitle} ✨</Text>
                   <Text style={styles.cleanSubtitle}>
-                    ספרי לנו לאיזה אירוע את מתארגנת, וה-AI ירכיב עבורך לוק מושלם
+                    {t.outfits.headerSubtitle}
                   </Text>
                 </View>
 
                 {/* 3. Quick Suggestion Pills */}
-                <Text style={styles.cleanSectionLabel}>השראה מהירה:</Text>
-                <View style={styles.cleanChipsContainer}>
-                  {SUGGESTIONS.map((item, idx) => (
+                <Text style={[styles.cleanSectionLabel, { textAlign }]}>{t.outfits.quickInspiration}</Text>
+                <View style={[styles.cleanChipsContainer, { flexDirection }]}>
+                  {t.outfits.suggestions.map((item, idx) => (
                     <TouchableOpacity
                       key={idx}
                       activeOpacity={0.75}
                       onPress={() => handleChipPress(idx, item.text)}
                       style={[
                         styles.cleanChip,
+                        { flexDirection },
                         selectedChipIndex === idx && styles.cleanChipActive,
                       ]}
                     >
@@ -673,15 +667,15 @@ export default function OutfitsScreen() {
                     numberOfLines={3}
                     value={prompt}
                     onChangeText={handleInputChange}
-                    placeholder="לדוגמה: יום עבודה עם פגישה חשובה בצהריים, וקצת קריר בערב..."
+                    placeholder={t.outfits.promptPlaceholder}
                     placeholderTextColor={colors.textSecondary}
-                    style={styles.cleanTextInput}
+                    style={[styles.cleanTextInput, { textAlign }]}
                   />
                   {prompt.length > 0 && (
                     <TouchableOpacity
                       activeOpacity={0.7}
                       onPress={handleClear}
-                      style={styles.cleanClearButton}
+                      style={[styles.cleanClearButton, isRTL ? { left: 10 } : { right: 10 }]}
                     >
                       <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
                     </TouchableOpacity>
@@ -690,7 +684,12 @@ export default function OutfitsScreen() {
 
                 {/* 5. Outerwear Toggle Pill */}
                 <TouchableOpacity
-                  style={[styles.cleanOuterwearToggle, requireOuterwear && styles.cleanOuterwearToggleActive]}
+                  style={[
+                    styles.cleanOuterwearToggle,
+                    { flexDirection },
+                    isRTL ? { alignSelf: 'flex-start' } : { alignSelf: 'flex-start' },
+                    requireOuterwear && styles.cleanOuterwearToggleActive
+                  ]}
                   onPress={handleToggleOuterwear}
                   activeOpacity={0.75}
                 >
@@ -700,7 +699,7 @@ export default function OutfitsScreen() {
                     color={requireOuterwear ? colors.primary : colors.textSecondary}
                   />
                   <Text style={[styles.cleanOuterwearText, requireOuterwear && styles.cleanOuterwearTextActive]}>
-                    חייב לכלול עליונית / ז'קט 🧥
+                    {t.outfits.requireOuterwear}
                   </Text>
                 </TouchableOpacity>
 
@@ -711,6 +710,7 @@ export default function OutfitsScreen() {
                   disabled={prompt.trim().length < 2 || loading}
                   style={[
                     styles.cleanSubmitButton,
+                    { flexDirection },
                     (prompt.trim().length < 2 || loading) && styles.cleanSubmitButtonDisabled,
                   ]}
                 >
@@ -718,8 +718,8 @@ export default function OutfitsScreen() {
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Ionicons name="sparkles" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
-                      <Text style={styles.cleanSubmitButtonText}>התאם לי לוק</Text>
+                      <Ionicons name="sparkles" size={18} color="#FFFFFF" style={{ marginHorizontal: 6 }} />
+                      <Text style={styles.cleanSubmitButtonText}>{t.outfits.generateButton}</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -732,18 +732,18 @@ export default function OutfitsScreen() {
           <View style={{ flex: 1 }}>
             
             {/* Top Navigation Bar: Back / Edit Prompt */}
-            <View style={styles.resultsNavBar}>
+            <View style={[styles.resultsNavBar, { flexDirection }]}>
               <TouchableOpacity
-                style={styles.backButton}
+                style={[styles.backButton, { flexDirection }]}
                 onPress={handleReset}
                 activeOpacity={0.75}
               >
-                <Ionicons name="arrow-forward" size={18} color={colors.textPrimary} />
-                <Text style={styles.backButtonText}>שינוי בקשה</Text>
+                <Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={18} color={colors.textPrimary} />
+                <Text style={styles.backButtonText}>{t.outfits.editPrompt}</Text>
               </TouchableOpacity>
 
               <View style={styles.resultsBadgeContainer}>
-                <Text style={styles.resultsTitleText}>הלוק המומלץ שלך ✨</Text>
+                <Text style={styles.resultsTitleText}>{t.outfits.recommendedTitle}</Text>
               </View>
 
               <TouchableOpacity
@@ -765,7 +765,7 @@ export default function OutfitsScreen() {
                 /* Loading State */
                 <View style={styles.loadingContainer}>
                   <ActivityIndicator size="large" color={colors.secondary} />
-                  <Text style={styles.loadingText}>בונה לוקים מותאמים אישית...</Text>
+                  <Text style={styles.loadingText}>{t.outfits.generating}</Text>
                 </View>
               ) : outfits.length === 0 ? (
                 /* Empty State */
@@ -773,17 +773,17 @@ export default function OutfitsScreen() {
                   <View style={styles.emptyIconCircle}>
                     <Ionicons name="shirt-outline" size={48} color={colors.secondary} />
                   </View>
-                  <Text style={styles.emptyTitle}>אין מספיק פריטים בארון</Text>
+                  <Text style={styles.emptyTitle}>{t.outfits.emptyClosetTitle}</Text>
                   <Text style={styles.emptySubtitle}>
-                    כדי לחשב המלצות לוקים, יש לוודא שיש לפחות 2 פריטים זמינים בארון.
+                    {t.outfits.emptyClosetSubtitle}
                   </Text>
                   <TouchableOpacity
-                    style={styles.reloadButton}
+                    style={[styles.reloadButton, { flexDirection }]}
                     onPress={() => triggerPipelineForPrompt(prompt)}
                     activeOpacity={0.8}
                   >
                     <Ionicons name="refresh" size={16} color="#FFFFFF" />
-                    <Text style={styles.reloadButtonText}>נסה שוב</Text>
+                    <Text style={styles.reloadButtonText}>{t.common.retry}</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -849,7 +849,7 @@ export default function OutfitsScreen() {
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               {/* Modal Header */}
-              <View style={styles.modalHeader}>
+              <View style={[styles.modalHeader, { flexDirection }]}>
                 <TouchableOpacity
                   style={styles.modalCloseButton}
                   onPress={() => setSelectedSavedOutfit(null)}
@@ -857,7 +857,7 @@ export default function OutfitsScreen() {
                   <Ionicons name="close" size={24} color={colors.textPrimary} />
                 </TouchableOpacity>
                 <Text style={styles.modalTitle}>
-                  {selectedSavedOutfit ? `${getMappedScorePercentage(selectedSavedOutfit.total_score)}% התאמה` : ''}
+                  {selectedSavedOutfit ? `${getMappedScorePercentage(selectedSavedOutfit.total_score)}% ${t.outfits.matchScore.compatibility}` : ''}
                 </Text>
               </View>
 
@@ -880,7 +880,7 @@ export default function OutfitsScreen() {
 
                     {/* Remove Action Button in Modal */}
                     <TouchableOpacity
-                      style={[styles.removeFavoriteButton, { marginTop: 24 }]}
+                      style={[styles.removeFavoriteButton, { flexDirection, marginTop: 24 }]}
                       activeOpacity={0.8}
                       onPress={() => {
                         if (selectedSavedOutfit) {
@@ -889,8 +889,8 @@ export default function OutfitsScreen() {
                         }
                       }}
                     >
-                      <Ionicons name="trash-outline" size={18} color={colors.danger} style={{ marginLeft: 6 }} />
-                      <Text style={styles.removeFavoriteText}>הסר מהמועדפים</Text>
+                      <Ionicons name="trash-outline" size={18} color={colors.danger} style={{ marginHorizontal: 6 }} />
+                      <Text style={styles.removeFavoriteText}>{t.outfits.favoritesModal.removeBtn}</Text>
                     </TouchableOpacity>
                   </>
                 ) : null}
@@ -899,7 +899,7 @@ export default function OutfitsScreen() {
           </View>
         </Modal>
 
-        {/* Garment ID Card Modal (תעודת זהות של פריט) */}
+        {/* Garment ID Card Modal (Garment Details) */}
         <Modal
           visible={Boolean(selectedGarment)}
           transparent={true}
@@ -919,7 +919,7 @@ export default function OutfitsScreen() {
             >
               {/* Close Button */}
               <TouchableOpacity
-                style={styles.garmentModalClose}
+                style={[styles.garmentModalClose, isRTL ? { left: 14 } : { right: 14 }]}
                 onPress={() => setSelectedGarment(null)}
                 hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
               >
@@ -949,7 +949,7 @@ export default function OutfitsScreen() {
                   {/* Category Pill */}
                   <View style={styles.garmentCategoryBadge}>
                     <Text style={styles.garmentCategoryText}>
-                      {getCategoryHebrew(selectedGarment.category)}
+                      {getLocalizedCategory(selectedGarment.category, t)}
                     </Text>
                   </View>
 
@@ -957,9 +957,9 @@ export default function OutfitsScreen() {
                   <View style={styles.garmentDetailsList}>
                     {/* Color Swatch */}
                     {selectedGarment.color_hex ? (
-                      <View style={styles.garmentDetailRow}>
-                        <Text style={styles.garmentDetailLabel}>צבע דומיננטי:</Text>
-                        <View style={styles.garmentColorRow}>
+                      <View style={[styles.garmentDetailRow, { flexDirection }]}>
+                        <Text style={styles.garmentDetailLabel}>{t.outfits.garmentIdModal.color}</Text>
+                        <View style={[styles.garmentColorRow, { flexDirection }]}>
                           <View style={[styles.garmentColorCircle, { backgroundColor: selectedGarment.color_hex }]} />
                           <Text style={styles.garmentDetailValue}>{selectedGarment.color_hex}</Text>
                         </View>
@@ -968,9 +968,9 @@ export default function OutfitsScreen() {
 
                     {/* Style Tags */}
                     {selectedGarment.style_tags && selectedGarment.style_tags.length > 0 ? (
-                      <View style={styles.garmentDetailColumn}>
-                        <Text style={styles.garmentDetailLabel}>תגיות וסגנון:</Text>
-                        <View style={styles.garmentTagsRow}>
+                      <View style={[styles.garmentDetailColumn, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
+                        <Text style={styles.garmentDetailLabel}>{t.outfits.garmentIdModal.tags}</Text>
+                        <View style={[styles.garmentTagsRow, { flexDirection }]}>
                           {selectedGarment.style_tags.map((tag, idx) => (
                             <View key={idx} style={styles.garmentTagPill}>
                               <Text style={styles.garmentTagText}>{tag}</Text>
@@ -985,6 +985,7 @@ export default function OutfitsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.garmentLogWearButton,
+                      { flexDirection },
                       wornItemIds.has(selectedGarment.id) && styles.garmentLogWearButtonActive,
                     ]}
                     activeOpacity={0.8}
@@ -999,10 +1000,10 @@ export default function OutfitsScreen() {
                           name={wornItemIds.has(selectedGarment.id) ? 'checkmark-circle' : 'shirt-outline'}
                           size={16}
                           color="#FFFFFF"
-                          style={{ marginLeft: 6 }}
+                          style={{ marginHorizontal: 6 }}
                         />
                         <Text style={styles.garmentLogWearButtonText}>
-                          {wornItemIds.has(selectedGarment.id) ? 'נלבש היום ✓' : 'סמן כנלבש היום'}
+                          {wornItemIds.has(selectedGarment.id) ? t.outfits.garmentIdModal.woreToday : t.outfits.garmentIdModal.markWorn}
                         </Text>
                       </>
                     )}

@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, View, Text, I18nManager } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface StylistRationaleCardProps {
   rationale?: string;
@@ -12,8 +13,9 @@ interface StylistRationaleCardProps {
 export const StylistRationaleCard: React.FC<StylistRationaleCardProps> = ({
   rationale,
   matchScore,
-  styleName = 'לוק מומלץ',
 }) => {
+  const { t, textAlign, flexDirection } = useLanguage();
+
   // Non-linear mapping to scale mathematical probability scores (0.35 to 0.8)
   // smoothly into intuitive user-friendly percentage grades (55% to 99%)
   const getScaledPercentage = (score: number): number => {
@@ -34,25 +36,25 @@ export const StylistRationaleCard: React.FC<StylistRationaleCardProps> = ({
   return (
     <View style={styles.cardContainer}>
       {/* Top Header Row: Match Badge + AI Sparkle Badge */}
-      <View style={styles.headerRow}>
-        <View style={styles.badgeContainer}>
+      <View style={[styles.headerRow, { flexDirection }]}>
+        <View style={[styles.badgeContainer, { flexDirection }]}>
           <Ionicons name="sparkles" size={14} color={colors.secondary} style={styles.sparkleIcon} />
-          <Text style={styles.aiBadgeTitle}>סטייליסט AI</Text>
+          <Text style={styles.aiBadgeTitle}>{t.outfits.matchScore.badgeTitle}</Text>
         </View>
 
         <View style={styles.scoreBadge}>
-          <Text style={styles.scoreText}>{percentage}% התאמה</Text>
+          <Text style={styles.scoreText}>{percentage}% {t.outfits.matchScore.compatibility}</Text>
         </View>
       </View>
 
-      {/* Stylist Rationale Hebrew Text */}
+      {/* Stylist Rationale Text */}
       {rationale ? (
-        <Text style={styles.rationaleText} numberOfLines={4}>
+        <Text style={[styles.rationaleText, { textAlign }]} numberOfLines={4}>
           "{rationale}"
         </Text>
       ) : (
-        <Text style={styles.fallbackText}>
-          שילוב הרמוני ומאוזן בין הפריטים שיוצר מראה שלם, אלגנטי ונקי.
+        <Text style={[styles.fallbackText, { textAlign }]}>
+          {t.outfits.stylistCard.defaultRationale}
         </Text>
       )}
     </View>
@@ -75,13 +77,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   headerRow: {
-    flexDirection: 'row-reverse', // RTL alignment
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
   },
   badgeContainer: {
-    flexDirection: 'row-reverse', // RTL alignment
     alignItems: 'center',
     backgroundColor: 'rgba(124, 62, 237, 0.08)',
     paddingVertical: 4,
@@ -89,13 +89,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   sparkleIcon: {
-    marginLeft: 6,
+    marginHorizontal: 4,
   },
   aiBadgeTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: colors.secondary,
-    textAlign: 'right',
   },
   scoreBadge: {
     backgroundColor: colors.successLight,
@@ -115,15 +114,11 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: colors.textPrimary,
     fontWeight: '500',
-    textAlign: 'right',
-    writingDirection: 'rtl',
   },
   fallbackText: {
     fontSize: 14,
     lineHeight: 21,
     color: colors.textSecondary,
     fontStyle: 'italic',
-    textAlign: 'right',
-    writingDirection: 'rtl',
   },
 });

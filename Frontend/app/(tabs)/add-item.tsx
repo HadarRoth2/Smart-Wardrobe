@@ -17,8 +17,10 @@ import { AiProcessingModal } from '@/components/ai-processing-modal';
 import { ClothingPreviewModal } from '@/components/clothing-preview-modal';
 import { analyzeClothingImage, ClothingAnalysisResponse } from '@/services/clothing-api';
 import { createClothingItem } from '@/services/clothesApi';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function AddItemScreen() {
+  const { t, textAlign, flexDirection, isRTL } = useLanguage();
   const [modalVisible, setModalVisible] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<ClothingAnalysisResponse | null>(null);
@@ -43,8 +45,8 @@ export default function AddItemScreen() {
     } catch (error: any) {
       console.error('Failed to analyze item:', error);
       Alert.alert(
-        'Failed to Add Item ❌',
-        error.message || 'An unexpected error occurred. Please verify your backend server is running and configured correctly.'
+        `${t.common.error} ❌`,
+        error.message || t.addItem.errorMessage
       );
     } finally {
       setIsAdding(false);
@@ -69,11 +71,11 @@ export default function AddItemScreen() {
       });
 
       Alert.alert(
-        'Item Saved! 👗',
-        `"${editedName || analysisResult.name}" has been successfully added to your closet.`,
+        `${t.addItem.successMessage} 👗`,
+        `"${editedName || analysisResult.name}"`,
         [
           {
-            text: 'Awesome',
+            text: t.common.done,
             style: 'default',
             onPress: () => {
               setAnalysisResult(null);
@@ -85,8 +87,8 @@ export default function AddItemScreen() {
     } catch (error: any) {
       console.error('Failed to save item to database:', error);
       Alert.alert(
-        'Failed to Save ❌',
-        error.message || 'An error occurred while saving the item to the database. Please check your database connection.'
+        `${t.common.error} ❌`,
+        error.message || t.addItem.errorMessage
       );
     } finally {
       setIsAdding(false);
@@ -105,10 +107,10 @@ export default function AddItemScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Add Clothing Item</Text>
-          <Text style={styles.headerSubtitle}>
-            Upload or capture a piece for your smart wardrobe
+        <View style={[styles.header, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
+          <Text style={[styles.headerTitle, { textAlign }]}>{t.addItem.title}</Text>
+          <Text style={[styles.headerSubtitle, { textAlign }]}>
+            {t.addItem.choosePhotoTitle}
           </Text>
         </View>
 
@@ -128,7 +130,7 @@ export default function AddItemScreen() {
               <Image source={{ uri: selectedImageUri }} style={styles.previewImage} />
               {!isAdding && (
                 <TouchableOpacity
-                  style={styles.removeImageButton}
+                  style={[styles.removeImageButton, isRTL ? { left: 16 } : { right: 16 }]}
                   onPress={(e) => {
                     e.stopPropagation(); // Avoid opening the modal when clicking remove
                     clearSelectedImage();
@@ -144,9 +146,9 @@ export default function AddItemScreen() {
               <View style={styles.uploadIconCircle}>
                 <Ionicons name="cloud-upload-outline" size={32} color={colors.primary} />
               </View>
-              <Text style={styles.dropzoneTitle}>Upload Clothing Item</Text>
+              <Text style={styles.dropzoneTitle}>{t.addItem.choosePhotoTitle}</Text>
               <Text style={styles.dropzoneDescription}>
-                Tap to take a photo or choose an image from your library.
+                {t.modals.imagePicker.subtitle}
               </Text>
             </View>
           )}
@@ -158,7 +160,7 @@ export default function AddItemScreen() {
             <>
               {/* Add to Closet Button */}
               <TouchableOpacity
-                style={[styles.primaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                style={[styles.primaryActionButton, { flexDirection }, isAdding ? styles.buttonDisabled : null]}
                 onPress={handleAddItem}
                 disabled={isAdding}
                 activeOpacity={0.8}
@@ -174,13 +176,13 @@ export default function AddItemScreen() {
                   />
                 )}
                 <Text style={styles.primaryButtonText}>
-                  {isAdding ? 'Analyzing & Adding...' : 'Analyze & Add to Closet'}
+                  {isAdding ? t.addItem.saving : t.addItem.saveButton}
                 </Text>
               </TouchableOpacity>
 
               {/* Change Photo Button */}
               <TouchableOpacity
-                style={[styles.secondaryActionButton, isAdding ? styles.buttonDisabled : null]}
+                style={[styles.secondaryActionButton, { flexDirection }, isAdding ? styles.buttonDisabled : null]}
                 onPress={() => setModalVisible(true)}
                 disabled={isAdding}
                 activeOpacity={0.7}
@@ -191,14 +193,14 @@ export default function AddItemScreen() {
                   color={colors.primary}
                   style={styles.buttonIcon}
                 />
-                <Text style={styles.secondaryButtonText}>Change Photo</Text>
+                <Text style={styles.secondaryButtonText}>{t.modals.imagePicker.title}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               {/* Take Photo Button */}
               <TouchableOpacity
-                style={styles.primaryActionButton}
+                style={[styles.primaryActionButton, { flexDirection }]}
                 onPress={captureImageFromCamera}
                 activeOpacity={0.8}
               >
@@ -208,12 +210,12 @@ export default function AddItemScreen() {
                   color="#FFFFFF"
                   style={styles.buttonIcon}
                 />
-                <Text style={styles.primaryButtonText}>Take Photo</Text>
+                <Text style={styles.primaryButtonText}>{t.addItem.takePhoto}</Text>
               </TouchableOpacity>
 
               {/* Choose from Gallery Button */}
               <TouchableOpacity
-                style={styles.secondaryActionButton}
+                style={[styles.secondaryActionButton, { flexDirection }]}
                 onPress={pickImageFromGallery}
                 activeOpacity={0.7}
               >
@@ -223,7 +225,7 @@ export default function AddItemScreen() {
                   color={colors.primary}
                   style={styles.buttonIcon}
                 />
-                <Text style={styles.secondaryButtonText}>Choose from Gallery</Text>
+                <Text style={styles.secondaryButtonText}>{t.addItem.gallery}</Text>
               </TouchableOpacity>
             </>
           )}
