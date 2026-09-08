@@ -1,22 +1,26 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from app.database import get_db
-from app.models import ClothingItem, User
+from app.models import ClothingItem, User, WearLog, InteractionHistory
 from app.schemas import (
     ClothingItemCreate,
     ClothingItemUpdate,
     ClothingItemResponse,
     ClothingItemListResponse,
+    PairNfcRequest,
+    UpdateStatusRequest,
 )
 from sqlalchemy.orm import defer
 from app.services.storage_service import delete_clothing_image
 from app.core.auth import get_current_user
 
 router = APIRouter(prefix="/clothes", tags=["Clothing CRUD"])
+
 
 
 # =====================================================================
@@ -337,3 +341,150 @@ async def delete_item_endpoint(
             detail="Item not found or unauthorized access",
         )
     return {"detail": "Item deleted successfully"}
+
+
+# =====================================================================
+# NFC PAIRING & STATUS OVERRIDE
+# =====================================================================
+
+async def pair_nfc_to_clothing_item(
+    db: AsyncSession,
+    item_id: UUID,
+    user_id: UUID,
+    nfc_uid: str,
+) -> ClothingItem:
+    """
+    Pairs an NFC tag UID with a specific clothing item.
+    """
+    normalized_uid = nfc_uid.strip().upper()
+
+    # 1. Fetch item by item_id and user_id
+    item = await get_clothing_item_by_id(db, item_id, user_id)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found or unauthorized access",
+        )
+
+    # 2. Check if normalized_uid is already paired with another item
+    existing_item_res = await db.execute(
+        select(ClothingItem).where(
+            func.upper(ClothingItem.nfc_uid) == normalized_uid,
+            ClothingItem.id != item_id,
+        )
+    )
+    if existing_item_res.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="NFC UID is already paired with another item.",
+        )
+
+    item.nfc_uid = normalized_uid
+    await db.commit()
+    await db.refresh(item)
+    return item
+
+
+async def override_clothing_status(
+    db: AsyncSession,
+    item_id: UUID,
+    user_id: UUID,
+    new_status: str,
+    log_wear: bool = False,
+) -> ClothingItem:
+    """
+    Manually overrides the status of a clothing item, synchronizing is_in_closet
+    and optionally recording a wear event if moved to laundry.
+    """
+    item = await get_clothing_item_by_id(db, item_id, user_id)
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Item not found or unauthorized access",
+        )
+
+    # Update status and backward compatible is_in_closet
+    item.status = new_status
+    item.is_in_closet = (new_status == "in_wardrobe")
+
+    # If transitioning to in_laundry and log_wear is requested, log wear event
+    if new_status == "in_laundry" and log_wear:
+        now_utc = datetime.now(timezone.utc)
+        wear_log = WearLog(
+            user_id=user_id,
+            clothing_item_id=item.id,
+            worn_at=now_utc,
+        )
+        db.add(wear_log)
+
+        interaction = InteractionHistory(
+            user_id=user_id,
+            clothing_item_id=item.id,
+            interaction_type="wear",
+            item_embedding=item.embedding,
+        )
+        db.add(interaction)
+
+    await db.commit()
+    await db.refresh(item)
+    return item
+
+
+@router.post(
+    "/{item_id}/pair-nfc",
+    response_model=ClothingItemResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Pair NFC tag UID with clothing item",
+    description="Pairs an NTAG215 UID with a clothing item. Rejects if UID is already in use by another item.",
+)
+async def pair_nfc_endpoint(
+    item_id: UUID,
+    pair_in: PairNfcRequest,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    return await pair_nfc_to_clothing_item(
+        db=db,
+        item_id=item_id,
+        user_id=owner_id,
+        nfc_uid=pair_in.nfc_uid,
+    )
+
+
+@router.patch(
+    "/{item_id}/status",
+    response_model=ClothingItemResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Manually update clothing status",
+    description="Overrides garment status ('in_wardrobe', 'in_laundry', etc.) with optional wear event logging.",
+)
+async def update_status_endpoint(
+    item_id: UUID,
+    status_in: UpdateStatusRequest,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    owner_id = UUID(user_id)
+    return await override_clothing_status(
+        db=db,
+        item_id=item_id,
+        user_id=owner_id,
+        new_status=status_in.status,
+        log_wear=status_in.log_wear,
+    )
+
+
+# =====================================================================
+# /clothing ROUTE ALIAS
+# =====================================================================
+clothing_router = APIRouter(prefix="/clothing", tags=["Clothing CRUD"])
+clothing_router.add_api_route("/", create_item_endpoint, methods=["POST"], response_model=ClothingItemResponse, status_code=status.HTTP_201_CREATED)
+clothing_router.add_api_route("/", get_items_endpoint, methods=["GET"], response_model=List[ClothingItemListResponse])
+clothing_router.add_api_route("/{item_id}", get_item_endpoint, methods=["GET"], response_model=ClothingItemResponse)
+clothing_router.add_api_route("/{item_id}", update_item_endpoint, methods=["PUT"], response_model=ClothingItemResponse)
+clothing_router.add_api_route("/{item_id}", delete_item_endpoint, methods=["DELETE"])
+clothing_router.add_api_route("/{item_id}/pair-nfc", pair_nfc_endpoint, methods=["POST"], response_model=ClothingItemResponse)
+clothing_router.add_api_route("/{item_id}/status", update_status_endpoint, methods=["PATCH"], response_model=ClothingItemResponse)
+
+

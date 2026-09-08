@@ -8,6 +8,8 @@ from app.schemas.items import (
     ClothingItemUpdate,
     ClothingItemResponse,
     ClothingItemListResponse,
+    PairNfcRequest,
+    UpdateStatusRequest,
 )
 from app.schemas.clothing import ClothingAnalyzeResponse, ClothingItemVectorRead
 from app.schemas.weather import WeatherData
@@ -52,4 +54,6 @@ __all__ = [
     "BatchWearLogResponse",
     "HardwareScanRequest",
     "HardwareScanResponse",
+    "PairNfcRequest",
+    "UpdateStatusRequest",
 ]

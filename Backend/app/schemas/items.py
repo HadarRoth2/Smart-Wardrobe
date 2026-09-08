@@ -179,3 +179,29 @@ class ClothingItemListResponse(ClothingItemBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PairNfcRequest(BaseModel):
+    """
+    Schema for pairing an NFC tag UID with an existing clothing item.
+    """
+    nfc_uid: str = Field(
+        ...,
+        min_length=1,
+        description="7-byte hexadecimal UID of the NFC tag (e.g. '35:99:F0:D7' or '04:72:7D:75:D5:2A:81')",
+    )
+
+
+class UpdateStatusRequest(BaseModel):
+    """
+    Schema for manual status override of a clothing item.
+    """
+    status: str = Field(
+        ...,
+        description="New status ('in_wardrobe', 'in_laundry', 'donated', 'archived')",
+    )
+    log_wear: bool = Field(
+        default=False,
+        description="If True and status is 'in_laundry', registers a wear event in wear_logs",
+    )
+
