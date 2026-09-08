@@ -23,9 +23,10 @@ async def analyze_clothing(
     4. Extracts visual metadata (name, category, season, tags, dominant color) using Gemini Vision AI.
     5. Generates a normalized 512-dimensional visual vector embedding using CLIP.
     """
-    # 1. Content-Type verification
-    if not file.content_type.startswith("image/"):
-        logger.warning(f"Rejected file with invalid content type: {file.content_type}")
+    # 1. Content-Type verification (safely handle None from mobile clients)
+    content_type = file.content_type or ""
+    if content_type and not (content_type.startswith("image/") or content_type == "application/octet-stream"):
+        logger.warning(f"Rejected file with invalid content type: {content_type}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid file type. Only image files (JPEG, PNG, WEBP, etc.) are allowed."

@@ -44,13 +44,18 @@ async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let errorMessage = `API error (${response.status} ${response.statusText})`;
     try {
-      const errorData = await response.json();
-      if (errorData?.detail) {
-        if (typeof errorData.detail === 'string') {
-          errorMessage = errorData.detail;
-        } else if (Array.isArray(errorData.detail)) {
-          errorMessage = errorData.detail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(', ');
+      const text = await response.text();
+      try {
+        const errorData = JSON.parse(text);
+        if (errorData?.detail) {
+          if (typeof errorData.detail === 'string') {
+            errorMessage = errorData.detail;
+          } else if (Array.isArray(errorData.detail)) {
+            errorMessage = errorData.detail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(', ');
+          }
         }
+      } catch {
+        if (text) errorMessage = text;
       }
     } catch {
       // JSON parse failed, keep default statusText

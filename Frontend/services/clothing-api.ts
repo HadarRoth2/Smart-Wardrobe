@@ -53,10 +53,15 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     if (!response.ok) {
       let errorDetail = '';
       try {
-        const errorJson = await response.json();
-        errorDetail = errorJson.detail || JSON.stringify(errorJson);
+        const errorText = await response.text();
+        try {
+          const errorJson = JSON.parse(errorText);
+          errorDetail = errorJson.detail || JSON.stringify(errorJson);
+        } catch {
+          errorDetail = errorText;
+        }
       } catch {
-        errorDetail = await response.text();
+        errorDetail = `API request failed with status code ${response.status}`;
       }
       throw new Error(errorDetail || `API request failed with status code ${response.status}`);
     }
