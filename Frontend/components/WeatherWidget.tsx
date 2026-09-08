@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface WeatherWidgetProps {
   status: 'loading' | 'resolved' | 'denied' | 'error';
@@ -16,6 +17,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   temp,
   weatherCode,
 }) => {
+  const { t, isRTL, textAlign, flexDirection } = useLanguage();
+
   const getWeatherIcon = (code: number | null): any => {
     if (code === null) return 'location-outline';
     if (code === 0) return 'sunny-outline';
@@ -30,37 +33,54 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   return (
     <View style={styles.container}>
       {status === 'loading' && (
-        <View style={styles.row}>
-          <ActivityIndicator size="small" color={colors.secondary} style={styles.icon} />
-          <Text style={styles.text}>מאתר מיקום נוכחי עבור התאמת מזג אוויר...</Text>
+        <View style={[styles.row, { flexDirection }]}>
+          <ActivityIndicator size="small" color={colors.secondary} style={isRTL ? styles.iconRTL : styles.iconLTR} />
+          <Text style={[styles.text, { textAlign }]}>{t.home.weatherWidget.locationLoading}</Text>
         </View>
       )}
       {status === 'resolved' && (
-        <View style={styles.row}>
-          <Ionicons name={getWeatherIcon(weatherCode)} size={22} color={colors.secondary} style={styles.icon} />
+        <View style={[styles.row, { flexDirection }]}>
+          <Ionicons
+            name={getWeatherIcon(weatherCode)}
+            size={22}
+            color={colors.secondary}
+            style={isRTL ? styles.iconRTL : styles.iconLTR}
+          />
           <View style={styles.textContainer}>
-            <Text style={[styles.text, { color: colors.secondary }]}>
-              מיקום סונכרן!
+            <Text style={[styles.text, { color: colors.secondary, textAlign }]}>
+              {isRTL ? 'מיקום סונכרן!' : 'Weather Synced!'}
             </Text>
-            <Text style={styles.subText}>
-              עיר מזוהה: {cityName ?? 'מיקום נוכחי'} 📍 {temp !== null ? `(${temp}°C)` : ''}
+            <Text style={[styles.subText, { textAlign }]}>
+              {isRTL ? 'עיר מזוהה' : 'Location'}: {cityName ?? (isRTL ? 'מיקום נוכחי' : 'Current Location')} 📍 {temp !== null ? `(${temp}°C)` : ''}
             </Text>
           </View>
         </View>
       )}
       {status === 'denied' && (
-        <View style={styles.row}>
-          <Ionicons name="location-outline" size={18} color={colors.danger} style={styles.icon} />
-          <Text style={[styles.text, { color: colors.textSecondary }]}>
-            הרשאת מיקום כבויה. המלצות הלבוש יהיו ללא התאמת מזג אוויר.
+        <View style={[styles.row, { flexDirection }]}>
+          <Ionicons
+            name="location-outline"
+            size={18}
+            color={colors.danger}
+            style={isRTL ? styles.iconRTL : styles.iconLTR}
+          />
+          <Text style={[styles.text, { color: colors.textSecondary, textAlign }]}>
+            {isRTL
+              ? 'הרשאת מיקום כבויה. המלצות הלבוש יהיו ללא התאמת מזג אוויר.'
+              : 'Location permission disabled. Recommendations will not use live weather.'}
           </Text>
         </View>
       )}
       {status === 'error' && (
-        <View style={styles.row}>
-          <Ionicons name="warning-outline" size={18} color={colors.warning} style={styles.icon} />
-          <Text style={[styles.text, { color: colors.textSecondary }]}>
-            קבלת מיקום נכשלה. המלצות לבוש רגילות.
+        <View style={[styles.row, { flexDirection }]}>
+          <Ionicons
+            name="warning-outline"
+            size={18}
+            color={colors.warning}
+            style={isRTL ? styles.iconRTL : styles.iconLTR}
+          />
+          <Text style={[styles.text, { color: colors.textSecondary, textAlign }]}>
+            {t.home.weatherWidget.locationError}
           </Text>
         </View>
       )}
@@ -85,26 +105,26 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   row: {
-    flexDirection: 'row-reverse', // RTL support for Hebrew layout
     alignItems: 'center',
   },
-  icon: {
+  iconRTL: {
     marginLeft: 10,
+  },
+  iconLTR: {
+    marginRight: 10,
   },
   text: {
     fontSize: 12,
     fontWeight: '600',
-    textAlign: 'right',
     lineHeight: 18,
   },
   textContainer: {
     flex: 1,
-    alignItems: 'flex-end', // Align text elements to the right for RTL
   },
   subText: {
     fontSize: 11,
     color: colors.textSecondary,
     marginTop: 2,
-    textAlign: 'right',
+    fontWeight: '500',
   },
 });

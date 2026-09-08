@@ -1,13 +1,35 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform, TouchableOpacity } from 'react-native';
+import { Platform, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HapticTab } from '@/components/haptic-tab';
 import { colors } from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { LanguageToggle } from '@/components/LanguageToggle';
 
 export default function TabLayout() {
   const { signOut } = useAuth();
+  const { t, isRTL } = useLanguage();
+
+  const renderHeaderLeft = () => (
+    <View style={{ marginLeft: 16, alignItems: 'center', justifyContent: 'center' }}>
+      <LanguageToggle compact />
+    </View>
+  );
+
+  const renderHeaderRight = () => (
+    <View style={{ marginRight: 16, alignItems: 'center', justifyContent: 'center' }}>
+      <TouchableOpacity
+        onPress={signOut}
+        activeOpacity={0.7}
+        style={{ padding: 4 }}
+        accessibilityLabel={t.auth.logout}
+      >
+        <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <Tabs
@@ -20,8 +42,8 @@ export default function TabLayout() {
           backgroundColor: colors.card,
           borderBottomColor: colors.border,
           borderBottomWidth: 1,
-          elevation: 0, // Remove shadow on Android
-          shadowOpacity: 0, // Remove shadow on iOS
+          elevation: 0,
+          shadowOpacity: 0,
         },
         headerTitleStyle: {
           fontWeight: '700',
@@ -29,6 +51,8 @@ export default function TabLayout() {
           color: colors.textPrimary,
         },
         headerTitleAlign: 'center',
+        headerLeft: renderHeaderLeft,
+        headerRight: renderHeaderRight,
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
@@ -36,53 +60,35 @@ export default function TabLayout() {
           height: Platform.OS === 'ios' ? 90 : 70,
           paddingBottom: Platform.OS === 'ios' ? 28 : 12,
           paddingTop: 8,
-          elevation: 0, // Remove shadow on Android
-          shadowOpacity: 0, // Remove shadow on iOS
+          elevation: 0,
+          shadowOpacity: 0,
         },
       }}>
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t.tabs.home,
           headerTitle: 'Smart Wardrobe',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color} />
-          ),
-          headerRight: () => (
-            <TouchableOpacity
-              onPress={signOut}
-              activeOpacity={0.7}
-              style={{ marginRight: 16, padding: 4 }}
-            >
-              <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
           ),
         }}
       />
       <Tabs.Screen
         name="closet"
         options={{
-          title: 'Closet',
-          headerTitle: 'My Closet',
+          title: t.tabs.closet,
+          headerTitle: t.closet.title,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'grid' : 'grid-outline'} size={24} color={color} />
-          ),
-          headerRight: () => (
-            <TouchableOpacity
-              onPress={signOut}
-              activeOpacity={0.7}
-              style={{ marginRight: 16, padding: 4 }}
-            >
-              <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
           ),
         }}
       />
       <Tabs.Screen
         name="add-item"
         options={{
-          title: 'Add Item',
-          headerTitle: 'Add Clothing Item',
+          title: t.tabs.addItem,
+          headerTitle: t.addItem.title,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={24} color={color} />
           ),
@@ -91,8 +97,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="outfits"
         options={{
-          title: 'Outfits',
-          headerTitle: 'Outfit Ideas',
+          title: t.tabs.outfits,
+          headerTitle: t.outfits.headerTitle,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={24} color={color} />
           ),
@@ -101,8 +107,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="analytics"
         options={{
-          title: 'Analytics',
-          headerTitle: 'Wardrobe Insights',
+          title: t.tabs.analytics,
+          headerTitle: t.tabs.analytics,
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'analytics' : 'analytics-outline'} size={24} color={color} />
           ),

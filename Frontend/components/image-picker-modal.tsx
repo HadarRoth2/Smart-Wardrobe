@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Modal, Pressable } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Pressable } from 'react-native';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface ImagePickerModalProps {
   visible: boolean;
@@ -14,6 +15,8 @@ export function ImagePickerModal({
   onSelectCamera,
   onSelectGallery,
 }: ImagePickerModalProps) {
+  const { t, textAlign, flexDirection } = useLanguage();
+
   if (!visible) return null;
 
   return (
@@ -22,10 +25,10 @@ export function ImagePickerModal({
       <View style={styles.sheetContainer}>
         <View style={styles.indicator} />
         
-        <Text style={styles.title}>Select Garment Photo</Text>
-        <Text style={styles.subtitle}>Choose how you want to add your clothing item</Text>
+        <Text style={[styles.title, { textAlign }]}>{t.modals.imagePicker.title}</Text>
+        <Text style={[styles.subtitle, { textAlign }]}>{t.modals.imagePicker.subtitle}</Text>
         
-        <View style={styles.optionsContainer}>
+        <View style={[styles.optionsContainer, { flexDirection }]}>
           <TouchableOpacity 
             style={styles.optionCard} 
             onPress={() => {
@@ -36,7 +39,7 @@ export function ImagePickerModal({
             <View style={styles.emojiCircle}>
               <Text style={styles.optionEmoji}>📸</Text>
             </View>
-            <Text style={styles.optionText}>Take a Photo</Text>
+            <Text style={styles.optionText}>{t.modals.imagePicker.camera}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity 
@@ -49,12 +52,12 @@ export function ImagePickerModal({
             <View style={styles.emojiCircle}>
               <Text style={styles.optionEmoji}>🖼️</Text>
             </View>
-            <Text style={styles.optionText}>Choose from Gallery</Text>
+            <Text style={styles.optionText}>{t.modals.imagePicker.gallery}</Text>
           </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-          <Text style={styles.cancelText}>Cancel</Text>
+          <Text style={styles.cancelText}>{t.modals.imagePicker.cancel}</Text>
         </TouchableOpacity>
       </View>
     </View>

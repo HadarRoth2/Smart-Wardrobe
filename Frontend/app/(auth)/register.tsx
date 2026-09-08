@@ -17,10 +17,13 @@ import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
 import { validateEmail, validatePassword, validateConfirmPassword } from '@/utils/validation';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { LanguageToggle } from '@/components/LanguageToggle';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { signUp, user, isLoading: authLoading } = useAuth();
+  const { t, isRTL, textAlign, flexDirection } = useLanguage();
 
   React.useEffect(() => {
     if (!authLoading && user) {
@@ -44,19 +47,18 @@ export default function RegisterScreen() {
   const handleEmailChange = (val: string) => {
     setEmail(val);
     const res = validateEmail(val);
-    setEmailError(res.isValid ? undefined : res.error);
+    setEmailError(res.isValid ? undefined : (isRTL ? t.auth.validation.invalidEmail : res.error));
   };
 
   const handlePasswordChange = (val: string) => {
     setPassword(val);
     const res = validatePassword(val);
-    setPasswordError(res.isValid ? undefined : res.error);
+    setPasswordError(res.isValid ? undefined : (isRTL ? t.auth.validation.passwordLength : res.error));
     setPasswordStrength(res.strength);
     
-    // If confirm password is filled, validate it against new password
     if (confirmPassword) {
       const confirmRes = validateConfirmPassword(val, confirmPassword);
-      setConfirmPasswordError(confirmRes.isValid ? undefined : confirmRes.error);
+      setConfirmPasswordError(confirmRes.isValid ? undefined : (isRTL ? t.auth.validation.passwordMismatch : confirmRes.error));
     } else {
       setConfirmPasswordError(undefined);
     }
@@ -65,7 +67,7 @@ export default function RegisterScreen() {
   const handleConfirmPasswordChange = (val: string) => {
     setConfirmPassword(val);
     const res = validateConfirmPassword(password, val);
-    setConfirmPasswordError(res.isValid ? undefined : res.error);
+    setConfirmPasswordError(res.isValid ? undefined : (isRTL ? t.auth.validation.passwordMismatch : res.error));
   };
 
   const handleSignUp = async () => {
@@ -73,9 +75,9 @@ export default function RegisterScreen() {
     const passRes = validatePassword(password);
     const confirmRes = validateConfirmPassword(password, confirmPassword);
 
-    setEmailError(emailRes.error);
-    setPasswordError(passRes.error);
-    setConfirmPasswordError(confirmRes.error);
+    setEmailError(emailRes.error ? (isRTL ? t.auth.validation.invalidEmail : emailRes.error) : undefined);
+    setPasswordError(passRes.error ? (isRTL ? t.auth.validation.passwordLength : passRes.error) : undefined);
+    setConfirmPasswordError(confirmRes.error ? (isRTL ? t.auth.validation.passwordMismatch : confirmRes.error) : undefined);
 
     if (!emailRes.isValid || !passRes.isValid || !confirmRes.isValid) {
       return;
@@ -84,18 +86,18 @@ export default function RegisterScreen() {
     setIsLoading(true);
 
     try {
-      const { error, user } = await signUp(email, password);
+      const { error } = await signUp(email, password);
       setIsLoading(false);
       
       if (error) {
-        Alert.alert('Registration Failed', error.message || 'Unable to create account.');
+        Alert.alert(t.auth.signUpButton, error.message || t.common.error);
       } else {
         Alert.alert(
-          'Account Created! 🎉',
-          'Your smart wardrobe account has been successfully created. Welcome aboard!',
+          isRTL ? 'החשבון נוצר בהצלחה! 🎉' : 'Account Created! 🎉',
+          isRTL ? 'חשבון הארון החכם שלך נוצר בהצלחה. ברוך הבא!' : 'Your smart wardrobe account has been successfully created. Welcome aboard!',
           [
             {
-              text: 'Let\'s Go',
+              text: t.common.done,
               onPress: () => router.replace('/(tabs)'),
             },
           ]
@@ -103,7 +105,7 @@ export default function RegisterScreen() {
       }
     } catch (err: any) {
       setIsLoading(false);
-      Alert.alert('Registration Failed', err.message || 'An unexpected error occurred.');
+      Alert.alert(t.auth.signUpButton, err.message || t.common.error);
     }
   };
 
@@ -130,14 +132,19 @@ export default function RegisterScreen() {
 
   const getStrengthLabel = () => {
     if (!password) return '';
-    if (passwordStrength === 'weak') return 'Weak Password';
-    if (passwordStrength === 'medium') return 'Medium Strength';
-    return 'Strong Password';
+    if (passwordStrength === 'weak') return isRTL ? 'סיסמה חלשה' : 'Weak Password';
+    if (passwordStrength === 'medium') return isRTL ? 'סיסמה בינונית' : 'Medium Strength';
+    return isRTL ? 'סיסמה חזקה' : 'Strong Password';
   };
 
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
+        {/* Top Language Toggle Bar */}
+        <View style={styles.topBar}>
+          <LanguageToggle compact />
+        </View>
+
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}
@@ -151,22 +158,22 @@ export default function RegisterScreen() {
               <View style={styles.logoCircle}>
                 <Ionicons name="sparkles-outline" size={40} color={colors.secondary} />
               </View>
-              <Text style={styles.title}>Create Account</Text>
-              <Text style={styles.subtitle}>Start curating your digital closet</Text>
+              <Text style={[styles.title, { textAlign }]}>{t.auth.createAccountTitle}</Text>
+              <Text style={[styles.subtitle, { textAlign }]}>{t.auth.signUpSubtitle}</Text>
             </View>
 
             {/* Input Form Fields */}
             <View style={styles.form}>
               {/* Email Input */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Email Address</Text>
-                <View style={[styles.inputWrapper, emailError ? styles.inputWrapperError : null]}>
+                <Text style={[styles.label, { textAlign }]}>{t.auth.emailLabel}</Text>
+                <View style={[styles.inputWrapper, { flexDirection }, emailError ? styles.inputWrapperError : null]}>
                   <Ionicons name="mail-outline" size={20} color={emailError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { textAlign }]}
                     value={email}
                     onChangeText={handleEmailChange}
-                    placeholder="name@example.com"
+                    placeholder={t.auth.emailPlaceholder}
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
                     autoComplete="email"
@@ -174,19 +181,19 @@ export default function RegisterScreen() {
                     editable={!isLoading}
                   />
                 </View>
-                {emailError && <Text style={styles.errorText}>{emailError}</Text>}
+                {emailError && <Text style={[styles.errorText, { textAlign }]}>{emailError}</Text>}
               </View>
 
               {/* Password Input */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Password</Text>
-                <View style={[styles.inputWrapper, passwordError ? styles.inputWrapperError : null]}>
+                <Text style={[styles.label, { textAlign }]}>{t.auth.passwordLabel}</Text>
+                <View style={[styles.inputWrapper, { flexDirection }, passwordError ? styles.inputWrapperError : null]}>
                   <Ionicons name="lock-closed-outline" size={20} color={passwordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { textAlign }]}
                     value={password}
                     onChangeText={handlePasswordChange}
-                    placeholder="Min. 6 characters"
+                    placeholder={t.auth.passwordPlaceholder}
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
@@ -215,24 +222,24 @@ export default function RegisterScreen() {
                         ]} 
                       />
                     </View>
-                    <Text style={[styles.strengthLabel, { color: getStrengthColor() }]}>
+                    <Text style={[styles.strengthLabel, { color: getStrengthColor(), textAlign }]}>
                       {getStrengthLabel()}
                     </Text>
                   </View>
                 )}
-                {passwordError && <Text style={styles.errorText}>{passwordError}</Text>}
+                {passwordError && <Text style={[styles.errorText, { textAlign }]}>{passwordError}</Text>}
               </View>
 
               {/* Confirm Password Input */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Confirm Password</Text>
-                <View style={[styles.inputWrapper, confirmPasswordError ? styles.inputWrapperError : null]}>
-                  <Ionicons name="lock-closed-outline" size={20} color={confirmPasswordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
+                <Text style={[styles.label, { textAlign }]}>{t.auth.confirmPasswordLabel}</Text>
+                <View style={[styles.inputWrapper, { flexDirection }, confirmPasswordError ? styles.inputWrapperError : null]}>
+                  <Ionicons name="shield-checkmark-outline" size={20} color={confirmPasswordError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { textAlign }]}
                     value={confirmPassword}
                     onChangeText={handleConfirmPasswordChange}
-                    placeholder="Re-enter your password"
+                    placeholder={t.auth.confirmPasswordPlaceholder}
                     placeholderTextColor="#64748B"
                     secureTextEntry={!showConfirmPassword}
                     autoCapitalize="none"
@@ -251,10 +258,12 @@ export default function RegisterScreen() {
                     />
                   </TouchableOpacity>
                 </View>
-                {confirmPasswordError && <Text style={styles.errorText}>{confirmPasswordError}</Text>}
+                {confirmPasswordError && (
+                  <Text style={[styles.errorText, { textAlign }]}>{confirmPasswordError}</Text>
+                )}
               </View>
 
-              {/* Sign Up Action Button */}
+              {/* Sign Up Trigger Button */}
               <TouchableOpacity
                 style={[styles.primaryButton, isLoading || !isFormValid ? styles.buttonDisabled : null]}
                 onPress={handleSignUp}
@@ -264,23 +273,28 @@ export default function RegisterScreen() {
                 {isLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <>
-                    <Text style={styles.primaryButtonText}>Create Account</Text>
-                    <Ionicons name="sparkles" size={18} color="#FFFFFF" style={styles.buttonIconRight} />
-                  </>
+                  <View style={[styles.buttonContent, { flexDirection }]}>
+                    <Text style={styles.primaryButtonText}>{t.auth.signUpButton}</Text>
+                    <Ionicons
+                      name={isRTL ? "arrow-back" : "arrow-forward"}
+                      size={18}
+                      color="#FFFFFF"
+                      style={styles.buttonArrow}
+                    />
+                  </View>
                 )}
               </TouchableOpacity>
             </View>
 
             {/* Footer Navigation */}
-            <View style={styles.footer}>
-              <Text style={styles.footerText}>Already have an account? </Text>
+            <View style={[styles.footer, { flexDirection }]}>
+              <Text style={styles.footerText}>{t.auth.haveAccountPrompt} </Text>
               <TouchableOpacity
                 onPress={() => router.push('/(auth)/login')}
                 activeOpacity={0.7}
                 disabled={isLoading}
               >
-                <Text style={styles.footerLink}>Sign In</Text>
+                <Text style={styles.footerLink}>{t.auth.signInLink}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -293,10 +307,16 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background, // Light background
+    backgroundColor: '#F8F9FA',
   },
   safeArea: {
     flex: 1,
+  },
+  topBar: {
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
   },
   keyboardView: {
     flex: 1,
@@ -304,134 +324,94 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 36,
-    paddingBottom: 24,
+    paddingBottom: 40,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: 36,
+    marginBottom: 24,
   },
   logoCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(124, 62, 237, 0.06)', // Soft purple tint
+    backgroundColor: 'rgba(124, 62, 237, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.15)',
+    marginBottom: 16,
   },
   title: {
     fontSize: 28,
     fontWeight: '800',
-    color: colors.textPrimary, // Dark slate text
-    letterSpacing: -0.5,
+    color: '#0F172A',
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 15,
-    color: colors.textSecondary, // Muted text
-    fontWeight: '500',
-    marginTop: 6,
-    textAlign: 'center',
+    color: '#64748B',
+    lineHeight: 22,
   },
   form: {
-    gap: 18,
-    marginBottom: 32,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 3,
+    marginBottom: 24,
   },
   inputGroup: {
-    gap: 8,
+    marginBottom: 16,
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    color: '#334155',
+    marginBottom: 8,
   },
   inputWrapper: {
-    flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#F8F9FA',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
     height: 52,
-    backgroundColor: colors.card, // White card inputs
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border, // Light border
-    paddingHorizontal: 16,
-    position: 'relative',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
+  },
+  inputWrapperError: {
+    borderColor: colors.danger,
+    backgroundColor: '#FFF5F5',
   },
   inputIcon: {
-    marginRight: 12,
+    marginHorizontal: 4,
   },
   input: {
     flex: 1,
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '500',
     height: '100%',
+    fontSize: 15,
+    color: '#0F172A',
+    paddingHorizontal: 8,
   },
   eyeButton: {
-    padding: 8,
+    padding: 6,
   },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 52,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    marginTop: 10,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  buttonIconRight: {
-    marginLeft: 6,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  footerLink: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '700',
+  errorText: {
+    fontSize: 12,
+    color: colors.danger,
+    marginTop: 6,
+    fontWeight: '500',
   },
   strengthContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    paddingHorizontal: 4,
+    marginTop: 8,
   },
   strengthBarBg: {
-    flex: 1,
     height: 4,
-    backgroundColor: '#E2E8F0', // Light slate-200 border
+    backgroundColor: '#E2E8F0',
     borderRadius: 2,
-    marginRight: 10,
     overflow: 'hidden',
+    marginBottom: 4,
   },
   strengthBarFill: {
     height: '100%',
@@ -439,16 +419,50 @@ const styles = StyleSheet.create({
   },
   strengthLabel: {
     fontSize: 12,
-    fontWeight: '700',
-  },
-  inputWrapperError: {
-    borderColor: colors.danger,
-  },
-  errorText: {
-    fontSize: 12,
     fontWeight: '600',
-    color: colors.danger,
-    marginTop: 2,
-    marginLeft: 4,
+  },
+  primaryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    height: 52,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  buttonDisabled: {
+    backgroundColor: '#CBD5E1',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  buttonContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginHorizontal: 6,
+  },
+  buttonArrow: {
+    marginHorizontal: 4,
+  },
+  footer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  footerText: {
+    fontSize: 14,
+    color: '#64748B',
+  },
+  footerLink: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.primary,
   },
 });

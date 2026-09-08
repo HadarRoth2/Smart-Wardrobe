@@ -17,10 +17,13 @@ import { useRouter } from 'expo-router';
 import { colors } from '@/constants/colors';
 import { validateEmail } from '@/utils/validation';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { LanguageToggle } from '@/components/LanguageToggle';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { resetPassword } = useAuth();
+  const { t, isRTL, textAlign, flexDirection } = useLanguage();
 
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -29,12 +32,12 @@ export default function ForgotPasswordScreen() {
 
   const handleEmailBlur = () => {
     const res = validateEmail(email);
-    setEmailError(res.isValid ? undefined : res.error);
+    setEmailError(res.isValid ? undefined : (isRTL ? t.auth.validation.invalidEmail : res.error));
   };
 
   const handleResetPassword = async () => {
     const res = validateEmail(email);
-    setEmailError(res.error);
+    setEmailError(res.error ? (isRTL ? t.auth.validation.invalidEmail : res.error) : undefined);
 
     if (!res.isValid) {
       return;
@@ -46,15 +49,15 @@ export default function ForgotPasswordScreen() {
       const { error } = await resetPassword(email);
       setIsLoading(false);
       if (error) {
-        Alert.alert('Reset Failed', error.message || 'Unable to send password reset link.');
+        Alert.alert(t.auth.forgotPasswordTitle, error.message || t.common.error);
       } else {
         setLinkSent(true);
         Alert.alert(
-          'Email Sent! ✉️',
-          `A password reset link has been sent to "${email}". Please check your inbox and spam folders.`,
+          t.auth.resetLinkSent,
+          t.auth.resetLinkSentDesc,
           [
             {
-              text: 'Back to Sign In',
+              text: t.auth.signInButton,
               onPress: () => router.replace('/(auth)/login'),
             },
           ]
@@ -62,7 +65,7 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err: any) {
       setIsLoading(false);
-      Alert.alert('Reset Failed', err.message || 'An unexpected error occurred.');
+      Alert.alert(t.auth.forgotPasswordTitle, err.message || t.common.error);
     }
   };
 
@@ -71,6 +74,11 @@ export default function ForgotPasswordScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
+        {/* Top Language Toggle Bar */}
+        <View style={styles.topBar}>
+          <LanguageToggle compact />
+        </View>
+
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}
@@ -84,9 +92,9 @@ export default function ForgotPasswordScreen() {
               <View style={styles.logoCircle}>
                 <Ionicons name="key-outline" size={40} color={colors.warning} />
               </View>
-              <Text style={styles.title}>Reset Password</Text>
-              <Text style={styles.subtitle}>
-                Enter your email address and we'll send you a link to reset your password.
+              <Text style={[styles.title, { textAlign }]}>{t.auth.forgotPasswordTitle}</Text>
+              <Text style={[styles.subtitle, { textAlign }]}>
+                {t.auth.forgotPasswordSubtitle}
               </Text>
             </View>
 
@@ -94,65 +102,66 @@ export default function ForgotPasswordScreen() {
             <View style={styles.form}>
               {/* Email Input */}
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Email Address</Text>
-                <View style={[styles.inputWrapper, emailError ? styles.inputWrapperError : null]}>
+                <Text style={[styles.label, { textAlign }]}>{t.auth.emailLabel}</Text>
+                <View style={[styles.inputWrapper, { flexDirection }, emailError ? styles.inputWrapperError : null]}>
                   <Ionicons name="mail-outline" size={20} color={emailError ? colors.danger : "#64748B"} style={styles.inputIcon} />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { textAlign }]}
                     value={email}
                     onChangeText={(val) => {
                       setEmail(val);
                       if (emailError) setEmailError(undefined);
                     }}
                     onBlur={handleEmailBlur}
-                    placeholder="name@example.com"
+                    placeholder={t.auth.emailPlaceholder}
                     placeholderTextColor="#64748B"
                     autoCapitalize="none"
                     autoComplete="email"
                     keyboardType="email-address"
-                    editable={!isLoading && !linkSent}
+                    editable={!isLoading}
                   />
                 </View>
-                {emailError && <Text style={styles.errorText}>{emailError}</Text>}
+                {emailError && <Text style={[styles.errorText, { textAlign }]}>{emailError}</Text>}
               </View>
 
-              {/* Action Button */}
+              {/* Reset Trigger Button */}
               <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  isLoading || linkSent || !isFormValid ? styles.buttonDisabled : null,
-                  linkSent ? styles.buttonSuccess : null,
-                ]}
+                style={[styles.primaryButton, isLoading || !isFormValid ? styles.buttonDisabled : null]}
                 onPress={handleResetPassword}
                 activeOpacity={0.8}
-                disabled={isLoading || linkSent}
+                disabled={isLoading || !isFormValid}
               >
                 {isLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : linkSent ? (
-                  <>
-                    <Text style={styles.primaryButtonText}>Link Sent Successfully</Text>
-                    <Ionicons name="checkmark" size={18} color="#FFFFFF" style={styles.buttonIconRight} />
-                  </>
                 ) : (
-                  <>
-                    <Text style={styles.primaryButtonText}>Send Reset Link</Text>
-                    <Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" style={styles.buttonIconRight} />
-                  </>
+                  <View style={[styles.buttonContent, { flexDirection }]}>
+                    <Text style={styles.primaryButtonText}>{t.auth.sendResetLink}</Text>
+                    <Ionicons
+                      name={isRTL ? "arrow-back" : "arrow-forward"}
+                      size={18}
+                      color="#FFFFFF"
+                      style={styles.buttonArrow}
+                    />
+                  </View>
                 )}
               </TouchableOpacity>
             </View>
 
             {/* Footer Navigation */}
-            <View style={styles.footer}>
+            <View style={[styles.footer, { flexDirection }]}>
               <TouchableOpacity
                 onPress={() => router.replace('/(auth)/login')}
                 activeOpacity={0.7}
                 disabled={isLoading}
-                style={styles.backButton}
+                style={[styles.backButton, { flexDirection }]}
               >
-                <Ionicons name="arrow-back-outline" size={18} color={colors.primary} style={styles.backIcon} />
-                <Text style={styles.backText}>Back to Sign In</Text>
+                <Ionicons
+                  name={isRTL ? "arrow-forward" : "arrow-back"}
+                  size={16}
+                  color={colors.primary}
+                  style={styles.backIcon}
+                />
+                <Text style={styles.footerLink}>{t.auth.signInLink}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -165,10 +174,16 @@ export default function ForgotPasswordScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background, // Light background
+    backgroundColor: '#F8F9FA',
   },
   safeArea: {
     flex: 1,
+  },
+  topBar: {
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    justifyContent: 'flex-start',
+    alignItems: 'flex-start',
   },
   keyboardView: {
     flex: 1,
@@ -176,133 +191,128 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 48,
-    paddingBottom: 24,
+    paddingBottom: 40,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: 40,
+    marginBottom: 32,
   },
   logoCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(245, 158, 11, 0.06)', // Soft amber tint
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.15)',
+    marginBottom: 16,
   },
   title: {
     fontSize: 28,
     fontWeight: '800',
-    color: colors.textPrimary, // Dark slate text
-    letterSpacing: -0.5,
+    color: '#0F172A',
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 15,
-    color: colors.textSecondary, // Muted text
-    fontWeight: '500',
-    marginTop: 8,
-    textAlign: 'center',
+    color: '#64748B',
     lineHeight: 22,
+    paddingHorizontal: 12,
   },
   form: {
-    gap: 20,
-    marginBottom: 40,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 3,
+    marginBottom: 24,
   },
   inputGroup: {
-    gap: 8,
+    marginBottom: 20,
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    color: '#334155',
+    marginBottom: 8,
   },
   inputWrapper: {
-    flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#F8F9FA',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
     height: 52,
-    backgroundColor: colors.card, // White card inputs
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border, // Light border
-    paddingHorizontal: 16,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.02,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  inputIcon: {
-    marginRight: 12,
-  },
-  input: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '500',
-    height: '100%',
-  },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 52,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    marginTop: 10,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  buttonSuccess: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  buttonIconRight: {
-    marginLeft: 6,
-  },
-  footer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 8,
-  },
-  backIcon: {
-    marginRight: 6,
-  },
-  backText: {
-    fontSize: 15,
-    color: colors.primary,
-    fontWeight: '700',
   },
   inputWrapperError: {
     borderColor: colors.danger,
+    backgroundColor: '#FFF5F5',
+  },
+  inputIcon: {
+    marginHorizontal: 4,
+  },
+  input: {
+    flex: 1,
+    height: '100%',
+    fontSize: 15,
+    color: '#0F172A',
+    paddingHorizontal: 8,
   },
   errorText: {
     fontSize: 12,
-    fontWeight: '600',
     color: colors.danger,
-    marginTop: 2,
-    marginLeft: 4,
+    marginTop: 6,
+    fontWeight: '500',
+  },
+  primaryButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    height: 52,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  buttonDisabled: {
+    backgroundColor: '#CBD5E1',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  buttonContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginHorizontal: 6,
+  },
+  buttonArrow: {
+    marginHorizontal: 4,
+  },
+  footer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backIcon: {
+    marginHorizontal: 4,
+  },
+  footerLink: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.primary,
   },
 });
