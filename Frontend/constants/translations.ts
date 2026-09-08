@@ -265,8 +265,19 @@ export interface TranslationDictionary {
       season: string;
       styleTags: string;
       status: string;
+      nfcTag: string;
+      paired: string;
+      notPaired: string;
       moveToLaundry: string;
       moveToCloset: string;
+      markAsClean: string;
+      laundryPromptTitle: string;
+      laundryPromptDesc: string;
+      wornAndLaundry: string;
+      laundryOnly: string;
+      statusUpdatedSuccess: string;
+      movedToLaundrySuccess: string;
+      returnedToWardrobeSuccess: string;
       deleteItem: string;
       deleteConfirm: string;
       deleteConfirmDesc: string;
@@ -579,8 +590,19 @@ export const translations: Record<Language, TranslationDictionary> = {
         season: 'Season',
         styleTags: 'Style Tags',
         status: 'Status',
+        nfcTag: 'NFC Tag',
+        paired: 'Paired',
+        notPaired: 'Not Paired',
         moveToLaundry: 'Move to Laundry',
         moveToCloset: 'Move to Closet',
+        markAsClean: 'Mark as Clean (Return to Wardrobe)',
+        laundryPromptTitle: 'Move to Laundry',
+        laundryPromptDesc: 'Did you wear this item today before moving it to laundry?',
+        wornAndLaundry: 'Yes, I Wore It',
+        laundryOnly: 'Just Move to Laundry',
+        statusUpdatedSuccess: 'Garment status updated!',
+        movedToLaundrySuccess: 'Garment moved to laundry 🧺',
+        returnedToWardrobeSuccess: 'Garment is clean & back in wardrobe ✨',
         deleteItem: 'Delete Garment',
         deleteConfirm: 'Delete Garment',
         deleteConfirmDesc: 'Are you sure you want to delete this item from your wardrobe?',
@@ -892,8 +914,19 @@ export const translations: Record<Language, TranslationDictionary> = {
         season: 'עונה',
         styleTags: 'תגיות סגנון',
         status: 'סטטוס',
+        nfcTag: 'תג NFC',
+        paired: 'מצומד',
+        notPaired: 'לא מצומד',
         moveToLaundry: 'העבר לכביסה',
         moveToCloset: 'החזר לארון',
+        markAsClean: 'סמן כנקי (החזר לארון)',
+        laundryPromptTitle: 'העברה לכביסה',
+        laundryPromptDesc: 'האם לרשום שלבשת את הפריט היום?',
+        wornAndLaundry: 'כן, לבשתי היום',
+        laundryOnly: 'רק העבר לכביסה',
+        statusUpdatedSuccess: 'הסטטוס עודכן בהצלחה!',
+        movedToLaundrySuccess: 'הפריט הועבר לכביסה 🧺',
+        returnedToWardrobeSuccess: 'הפריט נקי והוחזר לארון ✨',
         deleteItem: 'מחק פריט',
         deleteConfirm: 'מחיקת פריט',
         deleteConfirmDesc: 'האם את/ה בטוח/ה שברצונך למחוק פריט זה מהארון?',

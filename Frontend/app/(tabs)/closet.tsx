@@ -26,6 +26,7 @@ import {
 } from '@/services/clothesApi';
 import { logSingleItemWear } from '@/services/personalizationApi';
 import { useLanguage } from '@/context/LanguageContext';
+import { ItemDetailModal } from '@/components/ItemDetailModal';
 
 const CATEGORY_KEYS = [
   'all',
@@ -47,12 +48,25 @@ export default function ClosetScreen() {
   const [items, setItems] = useState<ClothingItem[]>([]);
   const [selectedStatusTab, setSelectedStatusTab] = useState<StatusTabKey>('all');
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<CategoryKey>('all');
+  const [selectedDetailItem, setSelectedDetailItem] = useState<ClothingItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
   const [loggedWearIds, setLoggedWearIds] = useState<Set<string>>(new Set());
   const [loggingWearId, setLoggingWearId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleDetailStatusUpdated = (updatedItem: ClothingItem) => {
+    setItems((prevItems) =>
+      prevItems.map((it) => (it.id === updatedItem.id ? updatedItem : it))
+    );
+    setSelectedDetailItem(updatedItem);
+  };
+
+  const handleDetailItemDeleted = (deletedId: string) => {
+    setItems((prevItems) => prevItems.filter((it) => it.id !== deletedId));
+    setSelectedDetailItem(null);
+  };
 
   const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -238,7 +252,14 @@ export default function ClosetScreen() {
     const isLaundry = item.is_in_closet === false || item.status === 'in_laundry';
 
     return (
-      <View style={[styles.card, isLaundry && styles.cardLaundry]}>
+      <TouchableOpacity
+        style={[styles.card, isLaundry && styles.cardLaundry]}
+        onPress={() => {
+          triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+          setSelectedDetailItem(item);
+        }}
+        activeOpacity={0.88}
+      >
         {/* Image Container */}
         <View style={[styles.imageWrapper, isLaundry && styles.imageWrapperLaundry]}>
           <Image
@@ -388,7 +409,7 @@ export default function ClosetScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -661,6 +682,17 @@ export default function ClosetScreen() {
             }
           />
         )}
+
+        {/* Item Detail Modal with Manual Override & Details */}
+        <ItemDetailModal
+          visible={!!selectedDetailItem}
+          item={selectedDetailItem}
+          onClose={() => setSelectedDetailItem(null)}
+          onStatusUpdated={handleDetailStatusUpdated}
+          onItemDeleted={handleDetailItemDeleted}
+          onLogWear={handleLogItemWear}
+          isLoggedWear={selectedDetailItem ? loggedWearIds.has(selectedDetailItem.id) : false}
+        />
       </SafeAreaView>
     </View>
   );
