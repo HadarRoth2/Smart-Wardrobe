@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import { apiClient } from './apiClient';
 
+export type ClothingStatusType = 'in_wardrobe' | 'in_laundry' | 'donated' | 'archived' | string;
+
 export interface ClothingItem {
   id: string;
   user_id: string;
@@ -11,7 +13,7 @@ export interface ClothingItem {
   style_tags?: string[];
   image_url: string;
   is_in_closet: boolean;
-  status?: string;
+  status?: ClothingStatusType;
   rfid_tag_id?: string | null;
   nfc_uid?: string | null;
   embedding?: number[] | null;
@@ -144,6 +146,45 @@ export async function updateClothingItem(
       Accept: 'application/json',
     },
     body: JSON.stringify(updates),
+  });
+
+  return handleResponse<ClothingItem>(response);
+}
+
+/**
+ * Update the status of a clothing item (e.g. 'in_wardrobe' <-> 'in_laundry').
+ */
+export async function updateClothingStatus(
+  id: string,
+  status: 'in_wardrobe' | 'in_laundry' | string,
+  log_wear: boolean = false
+): Promise<ClothingItem> {
+  const response = await apiClient(`/api/clothing/${id}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ status, log_wear }),
+  });
+
+  return handleResponse<ClothingItem>(response);
+}
+
+/**
+ * Pair an NFC tag UID with an existing clothing item.
+ */
+export async function pairNfcTag(
+  id: string,
+  nfc_uid: string
+): Promise<ClothingItem> {
+  const response = await apiClient(`/api/clothing/${id}/pair-nfc`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ nfc_uid }),
   });
 
   return handleResponse<ClothingItem>(response);

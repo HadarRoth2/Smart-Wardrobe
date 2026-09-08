@@ -135,6 +135,10 @@ export interface TranslationDictionary {
     emptyTitle: string;
     emptySubtitle: string;
     emptyAddBtn: string;
+    emptyLaundryTitle: string;
+    emptyLaundrySubtitle: string;
+    emptyInClosetTitle: string;
+    emptyInClosetSubtitle: string;
     itemsCount: string;
     categories: {
       all: string;
@@ -436,11 +440,15 @@ export const translations: Record<Language, TranslationDictionary> = {
       searchPlaceholder: 'Search by name, color, style...',
       filterAll: 'All Categories',
       statusAll: 'All Items',
-      statusInCloset: 'In Closet',
+      statusInCloset: 'In Wardrobe',
       statusLaundry: 'In Laundry',
       emptyTitle: 'Your wardrobe is empty',
       emptySubtitle: 'Start adding clothes to get smart AI outfit suggestions',
       emptyAddBtn: 'Add First Item',
+      emptyLaundryTitle: 'No items in laundry',
+      emptyLaundrySubtitle: 'All your clothes are clean and ready in your wardrobe! ✨',
+      emptyInClosetTitle: 'No available items in wardrobe',
+      emptyInClosetSubtitle: 'Check your laundry tab or add new garments.',
       itemsCount: 'items',
       categories: {
         all: 'All',
@@ -750,6 +758,10 @@ export const translations: Record<Language, TranslationDictionary> = {
       emptyTitle: 'הארון שלך ריק',
       emptySubtitle: 'התחל/י להוסיף בגדים כדי לקבל הצעות לוקים חכמות',
       emptyAddBtn: 'הוסף פריט ראשון',
+      emptyLaundryTitle: 'אין פריטים בכביסה',
+      emptyLaundrySubtitle: 'כל הבגדים שלך נקיים ומוכנים בארון! ✨',
+      emptyInClosetTitle: 'אין פריטים זמינים בארון',
+      emptyInClosetSubtitle: 'בדוק/י פריטים בלשונית כביסה או הוסף/י פריטים חדשים.',
       itemsCount: 'פריטים',
       categories: {
         all: 'הכל',
