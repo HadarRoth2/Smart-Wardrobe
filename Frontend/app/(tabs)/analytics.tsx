@@ -16,6 +16,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
 import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
+import { useGapAnalysis } from '@/hooks/useGapAnalysis';
 import { RecommendedAdditionOut, Language, formatItemName } from '@/services/gapAnalysisApi';
 
 const CATEGORY_TABS: Record<Language, Array<{ id: string; label: string; value: string | undefined }>> = {
