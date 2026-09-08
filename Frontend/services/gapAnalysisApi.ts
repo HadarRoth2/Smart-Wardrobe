@@ -216,6 +216,9 @@ export function formatColor(col?: string | null, lang: Language = 'en'): string 
     return mapHe[lower] || col;
   }
 
+  return col;
+}
+
 /**
  * Dictionary of known catalog and closet garment translations from Hebrew to English
  */

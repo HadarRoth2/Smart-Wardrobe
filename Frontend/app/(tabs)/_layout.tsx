@@ -1,36 +1,13 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import { Platform, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HapticTab } from '@/components/haptic-tab';
 import { colors } from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
-import { useLanguage } from '@/context/LanguageContext';
 
 export default function TabLayout() {
   const { signOut } = useAuth();
-  const { lang, isHe, toggleLanguage } = useLanguage();
-
-  const renderHeaderRight = () => (
-    <View style={styles.headerRightContainer}>
-      <TouchableOpacity
-        onPress={toggleLanguage}
-        activeOpacity={0.7}
-        style={styles.langPill}
-      >
-        <Ionicons name="globe-outline" size={14} color={colors.primary} />
-        <Text style={styles.langPillText}>{isHe ? 'EN' : 'עב'}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        onPress={signOut}
-        activeOpacity={0.7}
-        style={{ padding: 4 }}
-      >
-        <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
-      </TouchableOpacity>
-    </View>
-  );
 
   return (
     <Tabs
@@ -52,7 +29,15 @@ export default function TabLayout() {
           color: colors.textPrimary,
         },
         headerTitleAlign: 'center',
-        headerRight: renderHeaderRight,
+        headerRight: () => (
+          <TouchableOpacity
+            onPress={signOut}
+            activeOpacity={0.7}
+            style={{ marginRight: 16, padding: 4 }}
+          >
+            <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
+          </TouchableOpacity>
+        ),
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
@@ -67,8 +52,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: isHe ? 'ראשי' : 'Home',
-          headerTitle: isHe ? 'מלתחה חכמה' : 'Smart Wardrobe',
+          title: 'ראשי',
+          headerTitle: 'מלתחה חכמה',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color} />
           ),
@@ -77,8 +62,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="closet"
         options={{
-          title: isHe ? 'ארון' : 'Closet',
-          headerTitle: isHe ? 'הארון שלי' : 'My Closet',
+          title: 'ארון',
+          headerTitle: 'הארון שלי',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'grid' : 'grid-outline'} size={24} color={color} />
           ),
@@ -87,8 +72,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="add-item"
         options={{
-          title: isHe ? 'הוספה' : 'Add Item',
-          headerTitle: isHe ? 'הוספת פריט' : 'Add Clothing Item',
+          title: 'הוספה',
+          headerTitle: 'הוספת פריט',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={24} color={color} />
           ),
@@ -97,8 +82,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="outfits"
         options={{
-          title: isHe ? 'לוקים' : 'Outfits',
-          headerTitle: isHe ? 'הצעות לבוש' : 'Outfit Ideas',
+          title: 'לוקים',
+          headerTitle: 'הצעות לבוש',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={24} color={color} />
           ),
@@ -107,8 +92,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="analytics"
         options={{
-          title: isHe ? 'קניות' : 'Shopping',
-          headerTitle: isHe ? 'המלצות קנייה' : 'Smart Shopping',
+          title: 'קניות',
+          headerTitle: 'המלצות קנייה',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'bag-handle' : 'bag-handle-outline'} size={24} color={color} />
           ),
@@ -117,28 +102,3 @@ export default function TabLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  headerRightContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 16,
-    gap: 10,
-  },
-  langPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-    gap: 4,
-  },
-  langPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-});
