@@ -296,9 +296,16 @@ export interface TranslationDictionary {
       replaceTagButton: string;
       scanTabTitle: string;
       manualTabTitle: string;
+      stationTabTitle: string;
       scanPrompt: string;
       scanListening: string;
       scanSuccess: string;
+      stationPrompt: string;
+      stationListening: string;
+      stationDetected: string;
+      stationSuccessToast: string;
+      stationTimeout: string;
+      stationRetry: string;
       manualInputLabel: string;
       manualInputPlaceholder: string;
       manualInputHelper: string;
@@ -309,6 +316,7 @@ export interface TranslationDictionary {
       invalidFormatError: string;
       cancelButton: string;
     };
+
   };
 }
 
@@ -641,9 +649,16 @@ export const translations: Record<Language, TranslationDictionary> = {
         replaceTagButton: 'Edit / Replace Tag',
         scanTabTitle: 'NFC Scan',
         manualTabTitle: 'Manual Entry',
+        stationTabTitle: 'Scan via Wardrobe Station',
         scanPrompt: 'Hold tag near the back of your phone...',
         scanListening: 'Scanning for NFC Tag...',
         scanSuccess: 'Tag detected!',
+        stationPrompt: 'Hold the tag near the wardrobe station reader...',
+        stationListening: 'Listening for wardrobe scan...',
+        stationDetected: 'Tag captured from wardrobe!',
+        stationSuccessToast: 'Tag captured from wardrobe and paired! 🎉',
+        stationTimeout: 'Scan timed out. Tap to retry.',
+        stationRetry: 'Retry Wardrobe Scan',
         manualInputLabel: 'Or Enter Tag UID Manually',
         manualInputPlaceholder: 'e.g. 35:99:F0:D7 or 04:72:7D:75:D5:2A:81',
         manualInputHelper: 'Enter the 4-byte or 7-byte hex UID from tag or ESP32 serial monitor',
@@ -985,9 +1000,16 @@ export const translations: Record<Language, TranslationDictionary> = {
         replaceTagButton: 'ערוך / החלף תגית',
         scanTabTitle: 'סריקת NFC',
         manualTabTitle: 'הזנה ידנית',
+        stationTabTitle: 'סרוק בעמדת הארון',
         scanPrompt: 'קרב את מדבקת ה-NFC לגב המכשיר...',
         scanListening: 'ממתין לסריקת תגית NFC...',
         scanSuccess: 'תגית זוהתה!',
+        stationPrompt: 'קרב/י את המדבקה לקורא ה-NFC שבארון...',
+        stationListening: 'ממתין לסריקה מעמדת הארון...',
+        stationDetected: 'התגית נקלטה מהארון!',
+        stationSuccessToast: 'התגית נקלטה מהארון ושויכה בהצלחה! 🎉',
+        stationTimeout: 'חלף זמן ההמתנה. לחץ כדי לנסות שוב',
+        stationRetry: 'נסה שוב לסרוק מהארון',
         manualInputLabel: 'או הזן קוד UID ידנית',
         manualInputPlaceholder: 'למשל: 35:99:F0:D7 או 04:72:7D:75:D5:2A:81',
         manualInputHelper: 'הזן את קוד ה-UID (4 או 7 בייטים) מהתגית או מיומן ה-ESP32',

@@ -215,3 +215,56 @@ async def test_hardware_scan_state_machine_and_wear_logging(test_db_session_fact
 
         app.dependency_overrides.pop(get_db, None)
         await test_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_latest_unpaired_tag_flow(test_db_session_factory):
+    """
+    Verify live unpaired hardware tag workflow:
+    1. Scan unregistered tag at /api/hardware/scan
+    2. Query /api/hardware/latest-unpaired -> Returns the scanned UID and seconds_ago
+    3. Call /api/hardware/clear-unpaired -> Clears the tag
+    4. Query /api/hardware/latest-unpaired -> Returns null UID
+    """
+    session_factory, test_engine = test_db_session_factory
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            test_unpaired_uid = f"AA:BB:CC:{uuid.uuid4().hex[:6].upper()}"
+
+            # Step 1: Scan unregistered tag
+            scan_res = await client.post(
+                "/api/hardware/scan",
+                json={"nfc_uid": test_unpaired_uid},
+                headers={"X-API-Key": settings.HARDWARE_API_KEY},
+            )
+            assert scan_res.status_code == 200
+            assert scan_res.json()["status"] == "unregistered_tag"
+
+            # Step 2: Query latest-unpaired
+            unpaired_res = await client.get("/api/hardware/latest-unpaired")
+            assert unpaired_res.status_code == 200
+            unpaired_data = unpaired_res.json()
+            assert unpaired_data["nfc_uid"] == test_unpaired_uid
+            assert unpaired_data["seconds_ago"] is not None
+            assert unpaired_data["seconds_ago"] >= 0.0
+
+            # Step 3: Clear unpaired
+            clear_res = await client.post(f"/api/hardware/clear-unpaired?nfc_uid={test_unpaired_uid}")
+            assert clear_res.status_code == 200
+
+            # Step 4: Verify cleared
+            after_res = await client.get("/api/hardware/latest-unpaired")
+            assert after_res.status_code == 200
+            assert after_res.json()["nfc_uid"] is None
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        await test_engine.dispose()
+

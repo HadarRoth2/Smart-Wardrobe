@@ -210,3 +210,39 @@ export async function deleteClothingItem(
 
   return handleResponse<{ detail: string }>(response);
 }
+
+export interface LatestUnpairedTag {
+  nfc_uid: string | null;
+  seconds_ago: number | null;
+  scanned_at: string | null;
+}
+
+/**
+ * Poll the backend for the most recent unpaired NFC tag scanned at the ESP32 wardrobe station.
+ */
+export async function getLatestUnpairedNfcTag(): Promise<LatestUnpairedTag> {
+  const response = await apiClient('/api/hardware/latest-unpaired', {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  return handleResponse<LatestUnpairedTag>(response);
+}
+
+/**
+ * Clear the latest unpaired tag scan cache from the server.
+ */
+export async function clearUnpairedNfcTag(nfc_uid?: string): Promise<{ status: string }> {
+  const endpoint = nfc_uid ? `/api/hardware/clear-unpaired?nfc_uid=${encodeURIComponent(nfc_uid)}` : '/api/hardware/clear-unpaired';
+  const response = await apiClient(endpoint, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  return handleResponse<{ status: string }>(response);
+}
+

@@ -50,3 +50,22 @@ class HardwareScanResponse(BaseModel):
         default=False,
         description="Whether a wear event was logged in the database during this scan",
     )
+
+
+class LatestUnpairedTagResponse(BaseModel):
+    """
+    Response containing the latest unregistered tag scanned at the physical wardrobe.
+    """
+    nfc_uid: Optional[str] = Field(
+        default=None,
+        description="The most recently scanned unregistered tag UID, or None if none recently",
+    )
+    seconds_ago: Optional[float] = Field(
+        default=None,
+        description="Seconds elapsed since the hardware scan occurred",
+    )
+    scanned_at: Optional[str] = Field(
+        default=None,
+        description="ISO string timestamp of the scan",
+    )
+

@@ -444,12 +444,19 @@ async def pair_nfc_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     owner_id = UUID(user_id)
-    return await pair_nfc_to_clothing_item(
+    updated_item = await pair_nfc_to_clothing_item(
         db=db,
         item_id=item_id,
         user_id=owner_id,
         nfc_uid=pair_in.nfc_uid,
     )
+    # Clear the consumed tag from the unpaired scan cache
+    try:
+        from app.routers.hardware import clear_unpaired_tag
+        clear_unpaired_tag(pair_in.nfc_uid)
+    except Exception:
+        pass
+    return updated_item
 
 
 @router.patch(

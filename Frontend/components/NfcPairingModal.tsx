@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -12,12 +12,18 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { colors } from '@/constants/colors';
-import { ClothingItem, pairNfcTag } from '@/services/clothesApi';
+import {
+  ClothingItem,
+  pairNfcTag,
+  getLatestUnpairedNfcTag,
+  clearUnpairedNfcTag,
+} from '@/services/clothesApi';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface NfcPairingModalProps {
@@ -26,6 +32,9 @@ interface NfcPairingModalProps {
   onClose: () => void;
   onPairSuccess: (updatedItem: ClothingItem) => void;
 }
+
+const POLLING_INTERVAL_MS = 1500;
+const STATION_TIMEOUT_SECONDS = 30;
 
 export function NfcPairingModal({
   visible,
@@ -39,22 +48,167 @@ export function NfcPairingModal({
   const [isPairing, setIsPairing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [detectedUid, setDetectedUid] = useState<string | null>(null);
+
+  // Live Wardrobe Station Polling State
+  const [isStationListening, setIsStationListening] = useState<boolean>(true);
+  const [countdown, setCountdown] = useState<number>(STATION_TIMEOUT_SECONDS);
+  const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
+
+  // Manual fallback accordion expand toggle
+  const [showManualInput, setShowManualInput] = useState<boolean>(false);
 
   // Radar Pulse Animation
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pulseOpacity = useRef(new Animated.Value(0.6)).current;
 
+  // Polling timers
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const isPairingRef = useRef<boolean>(false);
+
+  // Keep ref updated
+  useEffect(() => {
+    isPairingRef.current = isPairing;
+  }, [isPairing]);
+
+  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(style).catch(() => {});
+    }
+  };
+
+  /**
+   * Helper to format hex UID strings (e.g. "3599f0d7" -> "35:99:F0:D7")
+   */
+  const formatUidInput = (text: string) => {
+    const clean = text.replace(/[^0-9a-fA-F:]/g, '').toUpperCase();
+    setNfcUidInput(clean);
+    if (errorMessage) setErrorMessage(null);
+  };
+
+  /**
+   * Submit Pairing request
+   */
+  const handlePairTag = useCallback(
+    async (uidToPair?: string) => {
+      const targetItem = item;
+      if (!targetItem) return;
+
+      const rawUid = uidToPair || nfcUidInput;
+      const cleanUid = rawUid.trim().toUpperCase();
+
+      if (!cleanUid || cleanUid.length < 4) {
+        setErrorMessage(t.modals.nfcPairing.invalidFormatError);
+        return;
+      }
+
+      triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+      setIsPairing(true);
+      setErrorMessage(null);
+
+      // Stop station polling while pairing
+      stopPolling();
+
+      try {
+        const updatedItem = await pairNfcTag(targetItem.id, cleanUid);
+        setDetectedUid(cleanUid);
+        setIsSuccess(true);
+        triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+        onPairSuccess(updatedItem);
+
+        // Auto-close after short confirmation delay
+        setTimeout(() => {
+          onClose();
+        }, 1200);
+      } catch (err: unknown) {
+        let msg = err instanceof Error ? err.message : t.common.error;
+        if (msg.includes('already paired') || msg.includes('Conflict') || msg.includes('409')) {
+          msg = t.modals.nfcPairing.conflictError;
+        }
+        setErrorMessage(msg);
+        triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+      } finally {
+        setIsPairing(false);
+      }
+    },
+    [item, nfcUidInput, onPairSuccess, onClose, t]
+  );
+
+  /**
+   * Poll backend for latest unregistered tag scanned at the wardrobe
+   */
+  const pollStationScan = useCallback(async () => {
+    if (isPairingRef.current || isSuccess) return;
+
+    try {
+      const latest = await getLatestUnpairedNfcTag();
+      if (latest && latest.nfc_uid && (latest.seconds_ago === null || latest.seconds_ago <= 45)) {
+        console.log('Detected unpaired NFC tag from station:', latest.nfc_uid);
+        triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+        setDetectedUid(latest.nfc_uid);
+        setNfcUidInput(latest.nfc_uid);
+        stopPolling();
+        // Automatically execute pairing
+        await handlePairTag(latest.nfc_uid);
+      }
+    } catch {
+      // Ignore background network transient errors
+    }
+  }, [handlePairTag, isSuccess]);
+
+  const startStationPolling = useCallback(() => {
+    stopPolling();
+    setIsStationListening(true);
+    setIsTimedOut(false);
+    setCountdown(STATION_TIMEOUT_SECONDS);
+    setErrorMessage(null);
+
+    // Initial check
+    pollStationScan();
+
+    // Start polling interval
+    pollIntervalRef.current = setInterval(pollStationScan, POLLING_INTERVAL_MS);
+
+    // Start 1s countdown timer
+    countdownIntervalRef.current = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          stopPolling();
+          setIsTimedOut(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  }, [pollStationScan]);
+
+  const stopPolling = () => {
+    setIsStationListening(false);
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+  };
+
+  // Lifecycle on modal open / close
   useEffect(() => {
     if (visible) {
       setNfcUidInput(item?.nfc_uid || '');
       setErrorMessage(null);
       setIsSuccess(false);
+      setDetectedUid(null);
+      setShowManualInput(false);
 
       // Start looping pulsing wave animation
       const animation = Animated.loop(
         Animated.parallel([
           Animated.timing(pulseAnim, {
-            toValue: 1.7,
+            toValue: 1.8,
             duration: 1800,
             easing: Easing.out(Easing.ease),
             useNativeDriver: true,
@@ -69,69 +223,21 @@ export function NfcPairingModal({
       );
       animation.start();
 
+      // Start live wardrobe station scan listening
+      startStationPolling();
+
       return () => {
         animation.stop();
         pulseAnim.setValue(1);
         pulseOpacity.setValue(0.6);
+        stopPolling();
       };
+    } else {
+      stopPolling();
     }
-  }, [visible, item?.nfc_uid, pulseAnim, pulseOpacity]);
+  }, [visible, item?.nfc_uid, pulseAnim, pulseOpacity, startStationPolling]);
 
   if (!item) return null;
-
-  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(style).catch(() => {});
-    }
-  };
-
-  /**
-   * Helper to format hex UID strings (e.g. "3599f0d7" -> "35:99:F0:D7")
-   */
-  const formatUidInput = (text: string) => {
-    // Keep only valid hex characters and colons
-    const clean = text.replace(/[^0-9a-fA-F:]/g, '').toUpperCase();
-    setNfcUidInput(clean);
-    if (errorMessage) setErrorMessage(null);
-  };
-
-  /**
-   * Submit Pairing request
-   */
-  const handlePairTag = async (uidToPair?: string) => {
-    const rawUid = uidToPair || nfcUidInput;
-    const cleanUid = rawUid.trim().toUpperCase();
-
-    if (!cleanUid || cleanUid.length < 4) {
-      setErrorMessage(t.modals.nfcPairing.invalidFormatError);
-      return;
-    }
-
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setIsPairing(true);
-    setErrorMessage(null);
-
-    try {
-      const updatedItem = await pairNfcTag(item.id, cleanUid);
-      setIsSuccess(true);
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-      onPairSuccess(updatedItem);
-
-      // Auto-close after short confirmation delay
-      setTimeout(() => {
-        onClose();
-      }, 1200);
-    } catch (err: unknown) {
-      let msg = err instanceof Error ? err.message : t.common.error;
-      if (msg.includes('already paired') || msg.includes('Conflict') || msg.includes('409')) {
-        msg = t.modals.nfcPairing.conflictError;
-      }
-      setErrorMessage(msg);
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-    } finally {
-      setIsPairing(false);
-    }
-  };
 
   return (
     <Modal
@@ -159,7 +265,11 @@ export function NfcPairingModal({
             <View style={styles.headerSpacer} />
           </View>
 
-          <View style={styles.content}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
             {/* Target Item Name Pill */}
             <View style={[styles.itemPill, { flexDirection }]}>
               <Ionicons
@@ -173,95 +283,171 @@ export function NfcPairingModal({
               </Text>
             </View>
 
-            {/* Radar NFC Pulse Scanning Visualizer */}
+            {/* Radar Station Live Scanning Section */}
             <View style={styles.radarSection}>
               <View style={styles.radarCenterContainer}>
-                {/* Animated Pulsing Wave Ring */}
-                <Animated.View
-                  style={[
-                    styles.pulsingRing,
-                    {
-                      transform: [{ scale: pulseAnim }],
-                      opacity: pulseOpacity,
-                    },
-                  ]}
-                />
+                {/* Animated Pulsing Wave Ring (only when actively listening) */}
+                {isStationListening && !isSuccess && (
+                  <Animated.View
+                    style={[
+                      styles.pulsingRing,
+                      {
+                        transform: [{ scale: pulseAnim }],
+                        opacity: pulseOpacity,
+                      },
+                    ]}
+                  />
+                )}
 
-                {/* Center NFC Beacon Icon Circle */}
+                {/* Center Station Beacon Circle */}
                 <View
                   style={[
                     styles.radarCoreCircle,
                     isSuccess && styles.radarCoreCircleSuccess,
+                    isTimedOut && !isSuccess && styles.radarCoreCircleWarning,
                   ]}
                 >
                   <Ionicons
-                    name={isSuccess ? 'checkmark-circle' : 'radio'}
-                    size={46}
+                    name={
+                      isSuccess
+                        ? 'checkmark-circle'
+                        : isTimedOut
+                        ? 'time-outline'
+                        : 'hardware-chip'
+                    }
+                    size={42}
                     color="#FFFFFF"
                   />
                 </View>
               </View>
 
+              {/* Status Title & Subtitle */}
               <Text style={[styles.radarPromptText, { textAlign: 'center' }]}>
                 {isSuccess
-                  ? t.modals.nfcPairing.scanSuccess
-                  : t.modals.nfcPairing.scanPrompt}
-              </Text>
-              <Text style={[styles.radarSubText, { textAlign: 'center' }]}>
-                {isSuccess
-                  ? t.modals.nfcPairing.successToast
-                  : t.modals.nfcPairing.scanListening}
-              </Text>
-            </View>
-
-            {/* Divider */}
-            <View style={[styles.dividerRow, { flexDirection }]}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>
-                {t.modals.nfcPairing.manualTabTitle}
-              </Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Manual UID Input Fallback Card */}
-            <View style={styles.inputCard}>
-              <Text style={[styles.inputLabel, { textAlign }]}>
-                {t.modals.nfcPairing.manualInputLabel}
+                  ? t.modals.nfcPairing.stationDetected
+                  : isTimedOut
+                  ? t.modals.nfcPairing.stationTimeout
+                  : t.modals.nfcPairing.stationPrompt}
               </Text>
 
-              <View style={[styles.inputWrapper, { flexDirection }]}>
-                <Ionicons
-                  name="hardware-chip-outline"
-                  size={18}
-                  color={colors.primary}
-                  style={isRTL ? { marginLeft: 8 } : { marginRight: 8 }}
-                />
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    { textAlign: 'left' }, // Keep hex codes left-aligned
-                  ]}
-                  value={nfcUidInput}
-                  onChangeText={formatUidInput}
-                  placeholder={t.modals.nfcPairing.manualInputPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  autoComplete="off"
-                />
-                {nfcUidInput.length > 0 && (
+              {/* Live Listening Status Badge */}
+              <View style={[styles.statusBadgeRow, { flexDirection }]}>
+                {isStationListening && !isSuccess ? (
+                  <View style={[styles.liveListeningBadge, { flexDirection }]}>
+                    <ActivityIndicator size="small" color={colors.primary} style={styles.miniSpinner} />
+                    <Text style={styles.liveListeningText}>
+                      {t.modals.nfcPairing.stationListening} ({countdown}s)
+                    </Text>
+                  </View>
+                ) : isTimedOut && !isSuccess ? (
                   <TouchableOpacity
-                    onPress={() => setNfcUidInput('')}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    style={[styles.retryBadge, { flexDirection }]}
+                    onPress={startStationPolling}
+                    activeOpacity={0.8}
                   >
-                    <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                    <Ionicons name="refresh" size={14} color="#D97706" style={styles.retryIcon} />
+                    <Text style={styles.retryBadgeText}>{t.modals.nfcPairing.stationRetry}</Text>
                   </TouchableOpacity>
-                )}
+                ) : isSuccess ? (
+                  <View style={[styles.successBadge, { flexDirection }]}>
+                    <Ionicons name="checkmark-circle" size={15} color="#059669" />
+                    <Text style={styles.successBadgeText}>
+                      {detectedUid || item.nfc_uid || t.modals.nfcPairing.stationSuccessToast}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-              <Text style={[styles.helperText, { textAlign }]}>
-                {t.modals.nfcPairing.manualInputHelper}
-              </Text>
             </View>
+
+            {/* Divider / Manual Input Toggle */}
+            <TouchableOpacity
+              style={[styles.dividerToggle, { flexDirection }]}
+              onPress={() => setShowManualInput((prev) => !prev)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.dividerLine} />
+              <View style={[styles.dividerPill, { flexDirection }]}>
+                <Ionicons
+                  name={showManualInput ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={colors.primary}
+                />
+                <Text style={styles.dividerText}>{t.modals.nfcPairing.manualTabTitle}</Text>
+              </View>
+              <View style={styles.dividerLine} />
+            </TouchableOpacity>
+
+            {/* Manual UID Input Card (Collapsible / Accessible) */}
+            {showManualInput && (
+              <View style={styles.inputCard}>
+                <Text style={[styles.inputLabel, { textAlign }]}>
+                  {t.modals.nfcPairing.manualInputLabel}
+                </Text>
+
+                <View style={[styles.inputWrapper, { flexDirection }]}>
+                  <Ionicons
+                    name="keypad-outline"
+                    size={18}
+                    color={colors.primary}
+                    style={isRTL ? { marginLeft: 8 } : { marginRight: 8 }}
+                  />
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      { textAlign: 'left' }, // Hex codes always left-aligned
+                    ]}
+                    value={nfcUidInput}
+                    onChangeText={formatUidInput}
+                    placeholder={t.modals.nfcPairing.manualInputPlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    autoComplete="off"
+                  />
+                  {nfcUidInput.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => setNfcUidInput('')}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <Text style={[styles.helperText, { textAlign }]}>
+                  {t.modals.nfcPairing.manualInputHelper}
+                </Text>
+
+                <TouchableOpacity
+                  style={[
+                    styles.manualSubmitButton,
+                    { flexDirection },
+                    (!nfcUidInput.trim() || isPairing) && styles.submitButtonDisabled,
+                    isSuccess && styles.submitButtonSuccess,
+                  ]}
+                  onPress={() => handlePairTag()}
+                  disabled={!nfcUidInput.trim() || isPairing || isSuccess}
+                  activeOpacity={0.8}
+                >
+                  {isPairing ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" style={styles.btnIcon} />
+                  ) : (
+                    <Ionicons
+                      name={isSuccess ? 'checkmark-circle' : 'checkmark-done-circle'}
+                      size={18}
+                      color="#FFFFFF"
+                      style={styles.btnIcon}
+                    />
+                  )}
+                  <Text style={styles.submitButtonText}>
+                    {isPairing
+                      ? t.modals.nfcPairing.pairingInProgress
+                      : isSuccess
+                      ? t.modals.nfcPairing.successToast
+                      : t.modals.nfcPairing.submitButton}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             {/* Error Message Banner */}
             {errorMessage ? (
@@ -272,45 +458,10 @@ export function NfcPairingModal({
                   color={colors.danger}
                   style={isRTL ? { marginLeft: 6 } : { marginRight: 6 }}
                 />
-                <Text style={[styles.errorBannerText, { textAlign }]}>
-                  {errorMessage}
-                </Text>
+                <Text style={[styles.errorBannerText, { textAlign }]}>{errorMessage}</Text>
               </View>
             ) : null}
-
-            {/* Action Buttons */}
-            <View style={styles.footerSection}>
-              <TouchableOpacity
-                style={[
-                  styles.submitButton,
-                  { flexDirection },
-                  (!nfcUidInput.trim() || isPairing) && styles.submitButtonDisabled,
-                  isSuccess && styles.submitButtonSuccess,
-                ]}
-                onPress={() => handlePairTag()}
-                disabled={!nfcUidInput.trim() || isPairing || isSuccess}
-                activeOpacity={0.8}
-              >
-                {isPairing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" style={styles.btnIcon} />
-                ) : (
-                  <Ionicons
-                    name={isSuccess ? 'checkmark-circle' : 'checkmark-done-circle'}
-                    size={20}
-                    color="#FFFFFF"
-                    style={styles.btnIcon}
-                  />
-                )}
-                <Text style={styles.submitButtonText}>
-                  {isPairing
-                    ? t.modals.nfcPairing.pairingInProgress
-                    : isSuccess
-                    ? t.modals.nfcPairing.successToast
-                    : t.modals.nfcPairing.submitButton}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
@@ -350,12 +501,10 @@ const styles = StyleSheet.create({
   headerSpacer: {
     width: 36,
   },
-  content: {
-    flex: 1,
+  scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
-    justifyContent: 'space-between',
-    paddingBottom: 24,
+    paddingBottom: 32,
   },
   itemPill: {
     alignSelf: 'center',
@@ -376,14 +525,24 @@ const styles = StyleSheet.create({
   radarSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 20,
+    paddingVertical: 24,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+    marginBottom: 16,
   },
   radarCenterContainer: {
     width: 140,
     height: 140,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
     position: 'relative',
   },
   pulsingRing: {
@@ -411,32 +570,94 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     shadowColor: colors.success,
   },
+  radarCoreCircleWarning: {
+    backgroundColor: '#D97706',
+    shadowColor: '#D97706',
+  },
   radarPromptText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.textPrimary,
-    marginBottom: 4,
+    marginBottom: 8,
+    paddingHorizontal: 16,
   },
-  radarSubText: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  dividerRow: {
+  statusBadgeRow: {
     alignItems: 'center',
-    gap: 10,
-    marginVertical: 12,
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  liveListeningBadge: {
+    backgroundColor: 'rgba(124, 62, 237, 0.1)',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniSpinner: {
+    marginRight: 4,
+  },
+  liveListeningText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  retryBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  retryIcon: {
+    marginRight: 4,
+  },
+  retryBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  successBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  successBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#065F46',
+    letterSpacing: 0.8,
+  },
+  dividerToggle: {
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 14,
   },
   dividerLine: {
     flex: 1,
     height: 1,
     backgroundColor: colors.border,
   },
+  dividerPill: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    gap: 4,
+  },
   dividerText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#94A3B8',
-    textTransform: 'uppercase',
+    fontWeight: '700',
+    color: colors.primary,
   },
   inputCard: {
     backgroundColor: '#FFFFFF',
@@ -449,6 +670,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 4,
     elevation: 1,
+    marginBottom: 12,
   },
   inputLabel: {
     fontSize: 13,
@@ -467,7 +689,7 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
     letterSpacing: 1,
@@ -478,36 +700,13 @@ const styles = StyleSheet.create({
     marginTop: 6,
     lineHeight: 14,
   },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FEE2E2',
-    borderRadius: 10,
-    padding: 10,
-    alignItems: 'center',
-    marginVertical: 6,
-  },
-  errorBannerText: {
-    flex: 1,
-    fontSize: 12,
-    color: colors.danger,
-    fontWeight: '600',
-    lineHeight: 16,
-  },
-  footerSection: {
-    paddingTop: 10,
-  },
-  submitButton: {
+  manualSubmitButton: {
     backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
+    marginTop: 14,
   },
   submitButtonDisabled: {
     backgroundColor: '#94A3B8',
@@ -520,10 +719,26 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   btnIcon: {
-    marginHorizontal: 8,
+    marginHorizontal: 6,
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FEE2E2',
+    borderRadius: 10,
+    padding: 10,
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: colors.danger,
+    fontWeight: '600',
+    lineHeight: 16,
   },
 });
