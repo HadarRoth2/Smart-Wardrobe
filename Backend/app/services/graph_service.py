@@ -88,8 +88,11 @@ class WardrobeGraphBuilder:
         for item in items:
             if not isinstance(item, dict):
                 continue
-            # Filter availability (is_in_closet != False)
+            # Filter availability (is_in_closet != False and status != 'in_laundry')
             if item.get("is_in_closet") is False:
+                continue
+            status_val = str(item.get("status", "")).lower()
+            if status_val in ("in_laundry", "donated", "archived"):
                 continue
 
             item_id = str(item.get("id", ""))

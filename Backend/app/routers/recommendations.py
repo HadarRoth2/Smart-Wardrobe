@@ -10,10 +10,10 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, or_
 
 from app.database import get_db
-from app.models import ClothingItem, FavoriteOutfit
+from app.models import ClothingItem, FavoriteOutfit, ClothingStatus
 from app.core.auth import get_current_user
 from app.schemas.context import ParseContextRequest, ParseContextResponse
 from app.schemas.recommendation import (
@@ -150,10 +150,15 @@ async def generate_recommendations(
             detail="Invalid user ID format in authentication token.",
         )
 
-    # 1. Query available clothing items owned by user (is_in_closet == True)
+    # 1. Query available clothing items owned by user (is_in_closet == True, status == in_wardrobe, strictly excluding in_laundry)
     stmt = select(ClothingItem).where(
         ClothingItem.user_id == owner_id,
-        ClothingItem.is_in_closet == True,
+        ClothingItem.is_in_closet.is_(True),
+        or_(
+            ClothingItem.status == ClothingStatus.IN_WARDROBE.value,
+            ClothingItem.status == "in_wardrobe",
+            ClothingItem.status.is_(None),
+        ),
     )
     result = await db.execute(stmt)
     items_db = list(result.scalars().all())
@@ -182,6 +187,7 @@ async def generate_recommendations(
             "style_tags": item.style_tags or [],
             "image_url": item.image_url,
             "is_in_closet": item.is_in_closet,
+            "status": item.status,
             "embedding": emb,
         })
 
@@ -318,10 +324,15 @@ async def shuffle_outfit_slot(
             detail="Invalid user ID format in authentication token.",
         )
 
-    # 1. Fetch user's available items
+    # 1. Fetch user's available items (is_in_closet == True and status == in_wardrobe, strictly excluding in_laundry)
     stmt = select(ClothingItem).where(
         ClothingItem.user_id == owner_id,
-        ClothingItem.is_in_closet == True,
+        ClothingItem.is_in_closet.is_(True),
+        or_(
+            ClothingItem.status == ClothingStatus.IN_WARDROBE.value,
+            ClothingItem.status == "in_wardrobe",
+            ClothingItem.status.is_(None),
+        ),
     )
     res = await db.execute(stmt)
     items_db = list(res.scalars().all())
@@ -361,6 +372,7 @@ async def shuffle_outfit_slot(
             "color_hex": item.color_hex,
             "style_tags": item.style_tags or [],
             "is_in_closet": item.is_in_closet,
+            "status": item.status,
             "embedding": emb,
         })
         
