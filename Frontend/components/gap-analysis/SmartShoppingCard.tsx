@@ -9,6 +9,7 @@ import {
   Language,
   formatCategory,
   formatColor,
+  formatItemName,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -70,7 +71,7 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({
           </View>
 
           <Text style={[styles.productTitle, isHe ? styles.textRight : styles.textLeft]} numberOfLines={1}>
-            {item.name}
+            {formatItemName(item.name, lang, item.master_category, item.color_family)}
           </Text>
 
           {/* Category & Color Tags */}
@@ -112,7 +113,7 @@ export const SmartShoppingCard: React.FC<SmartShoppingCardProps> = ({
                     </View>
                   )}
                   <Text style={styles.rescuedName} numberOfLines={1}>
-                    {owned.name}
+                    {formatItemName(owned.name, lang, owned.master_category, owned.color_family)}
                   </Text>
                 </View>
               );

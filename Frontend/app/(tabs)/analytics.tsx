@@ -12,11 +12,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
-import { useGapAnalysis } from '@/hooks/useGapAnalysis';
+import { useLanguage } from '@/context/LanguageContext';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
 import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
-import { RecommendedAdditionOut, Language } from '@/services/gapAnalysisApi';
+import { RecommendedAdditionOut, Language, formatItemName } from '@/services/gapAnalysisApi';
 
 const CATEGORY_TABS: Record<Language, Array<{ id: string; label: string; value: string | undefined }>> = {
   en: [
@@ -49,7 +49,7 @@ const SORT_OPTIONS: Record<Language, Array<{ id: 'gap_score' | 'delta_cliques' |
 };
 
 export default function AnalyticsScreen() {
-  const [lang, setLang] = useState<Language>('en');
+  const { lang, isHe, toggleLanguage } = useLanguage();
 
   const {
     data,
@@ -65,13 +65,6 @@ export default function AnalyticsScreen() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activePreviewItem, setActivePreviewItem] = useState<RecommendedAdditionOut | null>(null);
-
-  const isHe = lang === 'he';
-
-  const toggleLanguage = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setLang((prev) => (prev === 'en' ? 'he' : 'en'));
-  };
 
   const handleCategoryPress = (tab: { id: string; value: string | undefined }) => {
     Haptics.selectionAsync();
@@ -234,7 +227,7 @@ export default function AnalyticsScreen() {
                   <Text style={[styles.targetedBannerText, isHe ? styles.textRight : styles.textLeft]} numberOfLines={1}>
                     {isHe
                       ? `השלמות עבור: ${selectedOrphanItem.name}`
-                      : `Complements for: ${selectedOrphanItem.name}`}
+                      : `Complements for: ${formatItemName(selectedOrphanItem.name, 'en', selectedOrphanItem.category)}`}
                   </Text>
                   <TouchableOpacity
                     style={styles.clearTargetedButton}

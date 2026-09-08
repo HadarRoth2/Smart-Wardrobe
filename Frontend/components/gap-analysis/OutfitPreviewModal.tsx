@@ -19,6 +19,7 @@ import {
   Language,
   formatCategory,
   formatColor,
+  formatItemName,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -99,7 +100,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
         {/* Garment Label & Category */}
         <Text style={styles.pieceName} numberOfLines={1}>
-          {piece.name}
+          {formatItemName(piece.name, lang, piece.master_category, piece.color_family)}
         </Text>
         <Text style={styles.pieceCategory} numberOfLines={1}>
           {formatCategory(piece.master_category, lang)}
@@ -156,7 +157,9 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
               </View>
 
               <View style={[styles.keyPieceDetails, isHe ? styles.alignRight : styles.alignLeft]}>
-                <Text style={[styles.keyPieceTitle, isHe ? styles.textRight : styles.textLeft]}>{item.name}</Text>
+                <Text style={[styles.keyPieceTitle, isHe ? styles.textRight : styles.textLeft]}>
+                  {formatItemName(item.name, lang, item.master_category, item.color_family)}
+                </Text>
                 <Text style={[styles.keyPieceMeta, isHe ? styles.textRight : styles.textLeft]}>
                   {formatCategory(item.master_category, lang)} • {formatColor(item.color_family, lang)}
                 </Text>
@@ -251,7 +254,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                   </View>
 
                   <Text style={styles.itemName} numberOfLines={1}>
-                    {owned.name}
+                    {formatItemName(owned.name, lang, owned.master_category, owned.color_family)}
                   </Text>
                   <Text style={styles.itemCategory}>{formatCategory(owned.master_category, lang)}</Text>
                 </View>

@@ -62,7 +62,8 @@ async def main():
                             print(f"      Unlocked Outfits count: {len(t_outfits)}")
                             for k, lo in enumerate(t_outfits[:2]):
                                 piece_desc = [f"{p.get('name')} {'[TARGET ORPHAN]' if p.get('id') == target_id else ('[CANDIDATE]' if p.get('is_candidate') else '')}" for p in lo.get('items', [])]
-                                print(f"        Look #{k+1} ({lo.get('style_vibe')}): {' + '.join(piece_desc)}")
+                                vibe = (lo.get('style_vibe') or '').encode('ascii', 'replace').decode('ascii')
+                                print(f"        Look #{k+1} ({vibe}): {' + '.join(piece_desc)}")
             else:
                 print("Error:", res.text)
     finally:

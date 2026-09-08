@@ -14,6 +14,7 @@ import {
   OrphanItem,
   Language,
   formatCategory,
+  formatItemName,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -132,7 +133,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
 
               {/* Item Details */}
               <Text style={styles.itemName} numberOfLines={1}>
-                {orphan.name}
+                {formatItemName(orphan.name, lang, orphan.category)}
               </Text>
               <Text style={styles.itemCategory} numberOfLines={1}>
                 {formatCategory(orphan.category, lang)}

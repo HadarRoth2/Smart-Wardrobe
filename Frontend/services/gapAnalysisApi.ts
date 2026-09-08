@@ -216,13 +216,208 @@ export function formatColor(col?: string | null, lang: Language = 'en'): string 
     return mapHe[lower] || col;
   }
 
-  return col.charAt(0).toUpperCase() + col.slice(1);
-}
+/**
+ * Dictionary of known catalog and closet garment translations from Hebrew to English
+ */
+const ITEM_NAME_MAP_HE_TO_EN: Record<string, string> = {
+  // Tops
+  'חולצת פשתן לבנה מכופתרת': 'White Linen Button-Up Shirt',
+  'חולצת טי בייסיק לבנה מכותנה': 'White Cotton Crewneck Tee',
+  'חולצת ריב שחורה שרוול ארוך': 'Black Ribbed Long-Sleeve Top',
+  'סוודר קשמיר רך בצבע בז\'': 'Beige Soft Cashmere Sweater',
+  'סוודר קשמיר רך בצבע בז׳': 'Beige Soft Cashmere Sweater',
+  'סוודר גולף סרוג בצבע אפור כהה': 'Dark Gray Turtleneck Knit Sweater',
+  'גופיית משי סאטן בצבע שמנת': 'Cream Silk Satin Camisole Top',
+  'חולצת פסים ברטון כחול-לבן': 'Breton Striped Navy & White Shirt',
+  'חולצת פופלין מכופתרת ירוק זית': 'Olive Green Poplin Button-Up Shirt',
+  'חולצת אוקספורד מכופתרת לבנה': 'White Oxford Button-Down Shirt',
+  'חולצת טי שחורה פרימיום לגבר': 'Premium Black Cotton Crewneck Tee',
+  'חולצת פולו כחול נייבי קלאסית': 'Classic Navy Blue Polo Shirt',
+  'חולצת ג\'ינס דנים מכופתרת': 'Indigo Denim Western Button-Up Shirt',
+  'סוודר צמר מרינו אפור לגבר': 'Heather Gray Merino Wool Sweater',
+  'סווטשירט קפוצ\'ון אוברסייז אפור': 'Oversized Heather Gray Fleece Hoodie',
+  'חולצת טי יוניסקס בצבע שמנת': 'Off-White Boxy Organic Cotton Tee',
+  'חולצת פלנל משבצות יוניסקס': 'Plaid Flannel Overshirt',
+  'חולצה לבנה מכופתרת': 'White Button-Up Shirt',
+  'חולצת טי לבנה': 'White Basic T-Shirt',
+  'חולצה שחורה': 'Black T-Shirt',
+  'חולצה מכופתרת שחורה': 'Black Button-Up Shirt',
+  'סוודר בז\'': 'Beige Wool Sweater',
+  'סוודר בז׳': 'Beige Wool Sweater',
+  'סוודר אפור': 'Gray Knit Sweater',
+  'גופייה לבנה': 'White Tank Top',
+  'גופיה לבנה': 'White Tank Top',
+
+  // Bottoms
+  'ג\'ינס כחול קלאסי בגזרה ישרה': 'Classic Blue Straight Leg Jeans',
+  'מכנסי אלגנט שחורים מחויטים רחבים': 'Black Wide-Leg Tailored Trousers',
+  'חצאית סאטן מידי בצבע שחור': 'Black Satin Midi Slip Skirt',
+  'מכנסי צ\'ינו בצבע בז\' קאמל': 'Camel Beige Slim Stretch Chinos',
+  'מכנסי צ\'ינו בצבע בז׳ קאמל': 'Camel Beige Slim Stretch Chinos',
+  'חצאית ג\'ינס מידי כחולה': 'Blue Denim Midi A-Line Skirt',
+  'מכנסי פשתן רחבים בצבע בז\'': 'Beige Relaxed Wide-Leg Linen Pants',
+  'מכנסי פשתן רחבים בצבע בז׳': 'Beige Relaxed Wide-Leg Linen Pants',
+  'מכנסי דגמ\'ח קרגו בצבע זית': 'Olive Green Relaxed Cargo Pants',
+  'מכנסי דגמ״ח קרגו בצבע זית': 'Olive Green Relaxed Cargo Pants',
+  'ג\'ינס כחול כהה סלים-פיט לגבר': 'Dark Wash Slim-Fit Indigo Jeans',
+  'מכנסי צ\'ינו אלגנטיים בצבע נייבי': 'Navy Blue Tailored Chino Trousers',
+  'מכנסי טרנינג יוניסקס אפורים': 'Heather Gray Fleece Joggers',
+  'מכנסי פשתן שחורים יוניסקס': 'Black Relaxed Linen Drawstring Pants',
+  'מכנסיים שחורים': 'Black Trousers',
+  'מכנסיים מחויטים שחורים': 'Black Tailored Trousers',
+  'ג\'ינס כחול ישר': 'Classic Blue Straight Jeans',
+  'ג\'ינס כחול': 'Blue Denim Jeans',
+  'ג\'ינס שחור': 'Black Denim Jeans',
+  'מכנסי צ\'ינו בז\'': 'Beige Chinos',
+
+  // Shoes
+  'נעלי סניקרס עור לבנות קלאסיות': 'Classic White Leather Low-Top Sneakers',
+  'מוקסינים שחורים קלאסיים מעור': 'Black Leather Penny Loafers',
+  'נעלי מוקסין שחורות מעור': 'Black Leather Penny Loafers',
+  'מגפוני צ\'לסי מעור שחור': 'Black Leather Chelsea Ankle Boots',
+  'נעלי עקב בלוק בצבע ניוד-בז\'': 'Nude Beige Block Heel Pumps',
+  'נעלי עקב בלוק בצבע ניוד-בז׳': 'Nude Beige Block Heel Pumps',
+  'סנדלי רצועות עור שחורות': 'Black Minimalist Leather Strappy Sandals',
+  'נעלי אוקספורד חומות מעור לגבר': 'Cognac Brown Leather Oxford Dress Shoes',
+  'סניקרס רטרו עור זמש אפורות': 'Heather Gray Suede Retro Sneakers',
+  'סניקרס בד קנבס שחורות יוניסקס': 'Black Low-Top Canvas Sneakers',
+  'כפכפי עור שקופות / מינימליסטיות': 'Minimalist Nude Leather Slide Sandals',
+  'סניקרס לבנות': 'White Leather Sneakers',
+  'נעלי סניקרס לבנות': 'White Leather Sneakers',
+  'נעלי עקב שחורות': 'Black Stiletto Heels',
+  'מגפיים שחורים': 'Black Ankle Boots',
+  'נעלי מוקסין': 'Leather Loafers',
+  'נעלי אוקספורד חומות': 'Brown Oxford Shoes',
+
+  // Outerwear
+  'בלייזר שחור מחויט בגזרה ישרה': 'Black Tailored Single-Breasted Blazer',
+  'מעיל טרנץ\' קלאסי בצבע בז\'': 'Classic Beige Double-Breasted Trench Coat',
+  'מעיל טרנץ׳ קלאסי בצבע בז׳': 'Classic Beige Double-Breasted Trench Coat',
+  'ג\'קט עור שחור קלאסי (בייקר)': 'Black Leather Biker Moto Jacket',
+  'ג\'קט ג\'ינס כחול קלאסי': 'Classic Medium Wash Denim Trucker Jacket',
+  'מעיל צמר ארוך בצבע קאמל': 'Camel Wool Long Overcoat',
+  'קרדיגן סרוג רפוי בצבע שמנת': 'Cream Relaxed Knit Cardigan',
+  'ג\'קט עור חום לגבר (בומבר)': 'Vintage Brown Leather Bomber Jacket',
+  'מעיל פוך קל משקל שחור לגבר': 'Black Lightweight Packable Puffer Jacket',
+  'ג\'קט בלייזר נייבי לגבר': 'Tailored Navy Blue Wool Blazer',
+  'ג\'קט עבודה קורדרוי יוניסקס חום': 'Tan Brown Corduroy Chore Worker Jacket',
+  'ג\'קט ג\'ינס אוברסייז יוניסקס': 'Oversized Vintage Wash Denim Jacket',
+  'מעיל צמר קאמל': 'Camel Wool Long Coat',
+  'בלייזר שחור': 'Black Tailored Blazer',
+  'מעיל טרנץ\' בז\'': 'Beige Trench Coat',
+  'מעיל טרנץ׳ בז׳': 'Beige Trench Coat',
+  'ג\'קט ג\'ינס': 'Classic Denim Jacket',
+  'קרדיגן שמנת': 'Cream Knit Cardigan',
+};
 
 /**
- * Format color family names to clean Hebrew display labels (backward compatibility)
+ * Translates and formats an item name appropriately based on language
  */
-export function formatColorHebrew(col?: string | null): string {
-  return formatColor(col, 'he');
+export function formatItemName(
+  name?: string | null,
+  lang: Language = 'en',
+  category?: string | null,
+  color?: string | null
+): string {
+  if (!name) return '';
+  if (lang === 'he') return name;
+
+  // Direct match in dictionary
+  const trimmed = name.trim();
+  if (ITEM_NAME_MAP_HE_TO_EN[trimmed]) {
+    return ITEM_NAME_MAP_HE_TO_EN[trimmed];
+  }
+
+  // If already ASCII/English, return as is
+  if (/^[A-Za-z0-9\s\-',.()]+$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Common Hebrew component replacement
+  let translated = trimmed;
+  const wordReplacements: Array<[RegExp, string]> = [
+    [/חולצת פשתן/gi, 'Linen Shirt'],
+    [/חולצת אוקספורד/gi, 'Oxford Shirt'],
+    [/חולצת פולו/gi, 'Polo Shirt'],
+    [/חולצת פלנל/gi, 'Flannel Shirt'],
+    [/חולצת פופלין/gi, 'Poplin Shirt'],
+    [/חולצת טי/gi, 'T-Shirt'],
+    [/חולצה מכופתרת/gi, 'Button-Up Shirt'],
+    [/חולצה/gi, 'Shirt'],
+    [/סווטשירט/gi, 'Sweatshirt'],
+    [/סוודר/gi, 'Sweater'],
+    [/גופייה|גופיה/gi, 'Tank Top'],
+    [/קרדיגן/gi, 'Cardigan'],
+    [/בלייזר/gi, 'Blazer'],
+    [/מעיל טרנץ['׳]/gi, 'Trench Coat'],
+    [/מעיל צמר/gi, 'Wool Coat'],
+    [/מעיל פוך/gi, 'Puffer Jacket'],
+    [/מעיל/gi, 'Coat'],
+    [/ג['׳]קט ג['׳]ינס/gi, 'Denim Jacket'],
+    [/ג['׳]קט עור/gi, 'Leather Jacket'],
+    [/ג['׳]קט/gi, 'Jacket'],
+    [/ג['׳]ינס/gi, 'Jeans'],
+    [/מכנסי אלגנט/gi, 'Tailored Trousers'],
+    [/מכנסי צ['׳]ינו/gi, 'Chino Pants'],
+    [/מכנסי פשתן/gi, 'Linen Pants'],
+    [/מכנסי דגמ["״']ח/gi, 'Cargo Pants'],
+    [/מכנסי טרנינג/gi, 'Sweatpants'],
+    [/מכנסיים|מכנסי/gi, 'Trousers'],
+    [/חצאית סאטן/gi, 'Satin Skirt'],
+    [/חצאית ג['׳]ינס/gi, 'Denim Skirt'],
+    [/חצאית/gi, 'Skirt'],
+    [/שמלת/gi, 'Dress'],
+    [/שמלה/gi, 'Dress'],
+    [/נעלי סניקרס|סניקרס/gi, 'Sneakers'],
+    [/נעלי מוקסין|מוקסינים/gi, 'Loafers'],
+    [/נעלי עקב/gi, 'Heels'],
+    [/נעלי אוקספורד/gi, 'Oxford Shoes'],
+    [/נעליים|נעלי/gi, 'Shoes'],
+    [/מגפוני צ['׳]לסי|מגפי צ['׳]לסי/gi, 'Chelsea Boots'],
+    [/מגפונים|מגפיים/gi, 'Boots'],
+    [/סנדלי/gi, 'Sandals'],
+    [/כפכפי/gi, 'Slides'],
+    [/לבנה|לבן|לבנות/gi, 'White'],
+    [/שחורה|שחור|שחורים|שחורות/gi, 'Black'],
+    [/כחולה|כחול|כחולים/gi, 'Blue'],
+    [/נייבי/gi, 'Navy'],
+    [/אפורה|אפור|אפורים/gi, 'Gray'],
+    [/בז['׳]/gi, 'Beige'],
+    [/שמנת/gi, 'Cream'],
+    [/ירוק זית|זית/gi, 'Olive Green'],
+    [/ירוקה|ירוק/gi, 'Green'],
+    [/חומה|חום|חומים/gi, 'Brown'],
+    [/קאמל/gi, 'Camel'],
+    [/אדומה|אדום/gi, 'Red'],
+    [/ורודה|ורוד/gi, 'Pink'],
+    [/מחויט|מחויטת|מחויטים/gi, 'Tailored'],
+    [/מכותנה/gi, 'Cotton'],
+    [/מעור/gi, 'Leather'],
+    [/משי/gi, 'Silk'],
+    [/צמר/gi, 'Wool'],
+    [/קלאסי|קלאסית|קלאסיים/gi, 'Classic'],
+    [/אוברסייז/gi, 'Oversized'],
+    [/לגבר/gi, 'For Men'],
+    [/יוניסקס/gi, 'Unisex'],
+    [/בגזרה ישרה|ישרה|ישר/gi, 'Straight Leg'],
+    [/סלים-פיט/gi, 'Slim-Fit'],
+  ];
+
+  for (const [pattern, rep] of wordReplacements) {
+    translated = translated.replace(pattern, rep);
+  }
+
+  // Clean extra spaces
+  translated = translated.replace(/\s+/g, ' ').trim();
+
+  // If still containing Hebrew letters, construct structured fallback name
+  if (/[\u0590-\u05FF]/.test(translated)) {
+    const colStr = color ? formatColor(color, 'en') : '';
+    const catStr = category ? formatCategory(category, 'en') : 'Item';
+    return `${colStr} ${catStr}`.trim();
+  }
+
+  return translated;
 }
+
 
