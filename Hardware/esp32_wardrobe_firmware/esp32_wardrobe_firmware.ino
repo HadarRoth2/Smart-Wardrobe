@@ -3,19 +3,13 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 
+// Include credentials and configuration from secrets.h
+#include "secrets.h"
+
 // Hardware Pin Definitions
 #define I2C_SDA 21
 #define I2C_SCL 22
 #define BUILTIN_LED 2 // Built-in blue LED on ESP32
-
-// Wi-Fi Credentials
-const char* WIFI_SSID = "YOUR_WIFI_NAME";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-
-// Backend Ingestion Endpoint
-// Set to your computer's local IP address (find via 'ipconfig' in Windows CMD)
-const char* SERVER_URL = "http://192.168.1.109:8000/api/hardware/scan";
-const char* HARDWARE_API_KEY = "smart-wardrobe-hardware-key-secret";
 
 // Debounce Configuration
 const unsigned long DEBOUNCE_COOLDOWN_MS = 3000;
