@@ -14,8 +14,15 @@ from app.ml.compatibility_model import (
     get_compatibility_manager,
     get_compatibility_model,
 )
-from app.services.scoring_service import calculate_edge_weight, compute_semantic_score
+from app.services.scoring_service import (
+    calculate_edge_weight,
+    compute_semantic_score,
+    evaluate_style_compatibility,
+    evaluate_color_harmony,
+    evaluate_pattern_compatibility,
+)
 from app.services.graph_service import WardrobeGraphBuilder
+
 
 
 def test_model_architecture_and_shapes():
@@ -98,7 +105,7 @@ def test_single_pair_and_input_types():
 
 
 def test_hybrid_edge_weight_formula():
-    """SCRUM-127: Test W_edge = 0.40 * S_semantic + 0.40 * S_color + 0.20 * S_pattern."""
+    """SCRUM-127: Test W_edge = 0.35 * S_semantic + 0.30 * S_style + 0.20 * S_color + 0.15 * S_pattern."""
     item_a = {
         "id": "item-1",
         "embedding": [0.1] * 512,
@@ -115,11 +122,16 @@ def test_hybrid_edge_weight_formula():
     }
 
     s_semantic = compute_semantic_score(item_a["embedding"], item_b["embedding"])
-    expected_weight = round(0.40 * s_semantic + 0.40 * 1.0 + 0.20 * 0.95, 4)
+    s_style = evaluate_style_compatibility(item_a, item_b)
+    s_color = evaluate_color_harmony(item_a["color_hex"], item_b["color_hex"])
+    s_pattern = evaluate_pattern_compatibility(item_a["style_tags"], item_b["style_tags"])
+    expected_weight = round(0.35 * s_semantic + 0.30 * s_style + 0.20 * s_color + 0.15 * s_pattern, 4)
     expected_weight = min(1.0, max(0.0, expected_weight))
 
     actual_weight = calculate_edge_weight(item_a, item_b)
     assert actual_weight == pytest.approx(expected_weight, abs=1e-4)
+
+
 
 
 def test_wardrobe_graph_integration():

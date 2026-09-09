@@ -10,13 +10,20 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import pytest
 from app.main import app
 from app.core.auth import get_current_user
 
-# Bypass authentication by overriding FastAPI dependency injection
-app.dependency_overrides[get_current_user] = lambda: "737cf421-f7b3-40bd-a0fc-c6d72af7eaf7"
+
+@pytest.fixture(autouse=True)
+def setup_auth_override():
+    app.dependency_overrides[get_current_user] = lambda: "737cf421-f7b3-40bd-a0fc-c6d72af7eaf7"
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+
 
 client = TestClient(app)
+
 
 def test_explicit_weather_override():
     print("\nRunning Test 1: User explicitly overrides weather in the prompt text...")

@@ -251,15 +251,105 @@ def compute_semantic_score(
         return compute_cosine_similarity(vec_a, vec_b)
 
 
+# Style archetypes and formality keywords
+SPORTY_KEYWORDS = frozenset({
+    "sport", "sporty", "sports", "activewear", "gym", "athletic", "running", "workout",
+    "leggings", "tights", "sweatpants", "tracksuit", "sneakers_running", "hoodie_workout",
+    "טייץ", "טרנינג", "אימון", "ספורט", "ריצה", "כושר", "ספורטיבי", "ריצה"
+})
+
+FORMAL_KEYWORDS = frozenset({
+    "formal", "elegant", "evening", "cocktail", "black_tie", "business_formal",
+    "heels", "pumps", "stiletto", "oxford", "derby", "evening_dress", "gown",
+    "suit_pants", "tuxedo", "silk_skirt", "dress_shoes",
+    "עקב", "ערב", "אלגנט", "מחויט", "חליפה", "מסיבה", "שמלת ערב", "אוקספורד", "דרבי"
+})
+
+SMART_CASUAL_KEYWORDS = frozenset({
+    "smart_casual", "business_casual", "office", "work", "tailored", "chic",
+    "loafers", "blazer", "chino", "trousers", "button_up", "midi_skirt", "trench",
+    "מוקסינים", "בלייזר", "צ'ינו", "מכופתרת", "טרנץ'", "חצי אלגנט"
+})
+
+CASUAL_KEYWORDS = frozenset({
+    "casual", "streetwear", "everyday", "relaxed", "basic",
+    "jeans", "denim", "t_shirt", "tee", "sneakers", "hoodie", "cargo",
+    "ג'ינס", "חולצת טי", "טישירט", "סניקרס", "יומיומי", "דגמ\"ח", "קז'ואל"
+})
+
+
+def extract_style_vibe(item: Dict[str, Any]) -> str:
+    """
+    Determines primary style vibe: 'sporty', 'formal', 'smart_casual', 'casual', or 'neutral'.
+    """
+    text_corpus = (
+        str(item.get("name", "")) + " " +
+        str(item.get("sub_category", "")) + " " +
+        str(item.get("category", "")) + " " +
+        " ".join(str(t) for t in item.get("style_tags", []))
+    ).lower()
+
+    if any(k in text_corpus for k in SPORTY_KEYWORDS):
+        return "sporty"
+    if any(k in text_corpus for k in FORMAL_KEYWORDS):
+        return "formal"
+    if any(k in text_corpus for k in SMART_CASUAL_KEYWORDS):
+        return "smart_casual"
+    if any(k in text_corpus for k in CASUAL_KEYWORDS):
+        return "casual"
+    return "neutral"
+
+
+def can_connect_styles(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> bool:
+    """
+    Checks whether two items can be paired without a catastrophic style/formality clash.
+    For example: Strictly prohibits pairing sporty leggings/tights with formal high heels.
+    """
+    vibe_a = extract_style_vibe(item_a)
+    vibe_b = extract_style_vibe(item_b)
+
+    # Catastrophic clash: Sporty/activewear + Formal/evening
+    if (vibe_a == "sporty" and vibe_b == "formal") or (vibe_a == "formal" and vibe_b == "sporty"):
+        return False
+
+    return True
+
+
+def evaluate_style_compatibility(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> float:
+    """
+    Evaluate style & formality harmony between two items in [0.0, 1.0].
+    """
+    if not can_connect_styles(item_a, item_b):
+        return 0.0
+
+    vibe_a = extract_style_vibe(item_a)
+    vibe_b = extract_style_vibe(item_b)
+
+    if vibe_a == vibe_b and vibe_a != "neutral":
+        return 1.0
+    if vibe_a == "neutral" or vibe_b == "neutral":
+        return 0.90
+    if (vibe_a == "smart_casual" and vibe_b in ("casual", "formal")) or \
+       (vibe_b == "smart_casual" and vibe_a in ("casual", "formal")):
+        return 0.85
+    if (vibe_a == "casual" and vibe_b == "sporty") or (vibe_b == "casual" and vibe_a == "sporty"):
+        return 0.80
+
+    return 0.70
+
+
 def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> float:
     """
     Calculate composite edge weight W_edge between two clothing items.
 
-    Formula (SCRUM-127):
-        W_edge = 0.40 * S_semantic + 0.40 * S_color + 0.20 * S_pattern
+    Formula:
+        W_edge = 0.35 * S_semantic + 0.30 * S_style + 0.20 * S_color + 0.15 * S_pattern
 
     Returns float rounded to 4 decimal places, clamped within [0.0, 1.0].
     """
+    if not can_connect_styles(item_a, item_b):
+        return 0.0
+
     # High performance embedding cache on item dict
     vec_a = item_a.get("_np_embedding")
     if vec_a is None:
@@ -287,6 +377,7 @@ def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> flo
         item_b["_has_pattern"] = has_p_b
 
     s_semantic = compute_semantic_score(vec_a, vec_b)
+    s_style = evaluate_style_compatibility(item_a, item_b)
     s_color = evaluate_color_harmony(item_a.get("color_hex", ""), item_b.get("color_hex", ""))
 
     if has_p_a and has_p_b:
@@ -296,7 +387,7 @@ def calculate_edge_weight(item_a: Dict[str, Any], item_b: Dict[str, Any]) -> flo
     else:
         s_pattern = 0.95
 
-    w_edge = 0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern
+    w_edge = 0.35 * s_semantic + 0.30 * s_style + 0.20 * s_color + 0.15 * s_pattern
     clamped_weight = min(1.0, max(0.0, w_edge))
     return round(clamped_weight, 4)
 
@@ -348,6 +439,10 @@ def calculate_edge_weights_batch(
 
     results: List[float] = []
     for idx, (item_a, item_b) in enumerate(pairs):
+        if not can_connect_styles(item_a, item_b):
+            results.append(0.0)
+            continue
+
         if idx in scores_dict:
             s_semantic = scores_dict[idx]
         else:
@@ -365,6 +460,7 @@ def calculate_edge_weights_batch(
             has_p_b = _has_pattern(item_b.get("style_tags"))
             item_b["_has_pattern"] = has_p_b
 
+        s_style = evaluate_style_compatibility(item_a, item_b)
         s_color = evaluate_color_harmony(item_a.get("color_hex", ""), item_b.get("color_hex", ""))
 
         if has_p_a and has_p_b:
@@ -374,8 +470,9 @@ def calculate_edge_weights_batch(
         else:
             s_pattern = 0.95
 
-        w_edge = 0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern
+        w_edge = 0.35 * s_semantic + 0.30 * s_style + 0.20 * s_color + 0.15 * s_pattern
         clamped_weight = min(1.0, max(0.0, w_edge))
         results.append(round(clamped_weight, 4))
 
     return results
+

@@ -20,17 +20,17 @@ export interface ClothingAnalysisResponse {
 export async function analyzeClothingImage(imageUri: string): Promise<ClothingAnalysisResponse> {
   try {
     const filename = imageUri.split('/').pop() || 'clothing_upload.png';
-    
+
     // Deduce file type from extension
     const match = /\.(\w+)$/.exec(filename);
     const type = match ? `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}` : 'image/png';
-    
+
     // Construct multi-part Form Data payload (Compatible with Expo SDK 57 WinterCG standard)
     const formData = new FormData();
     try {
       const res = await fetch(imageUri);
-      const blob = await res.blob();
-      formData.append('file', blob, filename);
+      const rawBlob = await res.blob();
+      formData.append('file', rawBlob, filename);
     } catch {
       formData.append('file', {
         uri: imageUri,
@@ -51,7 +51,7 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
     });
 
     if (!response.ok) {
-      let errorDetail = '';
+      let errorDetail = `API request failed with status code ${response.status}`;
       try {
         const errorText = await response.text();
         try {
@@ -61,18 +61,16 @@ export async function analyzeClothingImage(imageUri: string): Promise<ClothingAn
           errorDetail = errorText;
         }
       } catch {
-        errorDetail = `API request failed with status code ${response.status}`;
+        // use fallback
       }
       throw new Error(errorDetail || `API request failed with status code ${response.status}`);
     }
 
     const result: ClothingAnalysisResponse = await response.json();
     return result;
-    
+
   } catch (error: any) {
     console.error('Error in analyzeClothingImage service:', error);
     throw error;
   }
 }
-
-

@@ -3,14 +3,19 @@ import * as SecureStore from 'expo-secure-store';
 import * as Haptics from 'expo-haptics';
 import { translations, Language, TranslationDictionary } from '@/constants/translations';
 
+export type { Language, TranslationDictionary };
+
 const LANGUAGE_STORAGE_KEY = 'user_preferred_language';
 
 interface LanguageContextType {
   language: Language;
+  lang: Language;
   isRTL: boolean;
+  isHe: boolean;
   t: TranslationDictionary;
   toggleLanguage: () => Promise<void>;
   setLanguage: (lang: Language) => Promise<void>;
+  setLang: (lang: Language) => Promise<void>;
   textAlign: 'left' | 'right';
   flexDirection: 'row' | 'row-reverse';
 }
@@ -63,10 +68,13 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     <LanguageContext.Provider
       value={{
         language,
+        lang: language,
         isRTL,
+        isHe: isRTL,
         t: translations[language],
         toggleLanguage,
         setLanguage,
+        setLang: setLanguage,
         textAlign,
         flexDirection,
       }}

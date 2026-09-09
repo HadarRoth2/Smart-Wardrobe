@@ -11,13 +11,20 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+import pytest
 from app.main import app
 from app.core.auth import get_current_user
 
-# 1. Override the get_current_user dependency to bypass Supabase Auth during test client executions
-app.dependency_overrides[get_current_user] = lambda: "737cf421-f7b3-40bd-a0fc-c6d72af7eaf7"
+
+@pytest.fixture(autouse=True)
+def setup_auth_override():
+    app.dependency_overrides[get_current_user] = lambda: "737cf421-f7b3-40bd-a0fc-c6d72af7eaf7"
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+
 
 client = TestClient(app)
+
 
 def test_parse_context_endpoint_without_gps():
     print("\nRunning Test 1: POST /api/recommendations/parse-context without GPS coordinates...")
@@ -49,10 +56,11 @@ def test_parse_context_endpoint_with_gps():
     
     # We query for Tel Aviv coordinates
     payload = {
-        "prompt": "sporty run outside, pretty cold, white or grey.",
+        "prompt": "sporty run outside, white or grey.",
         "latitude": 32.0853,
         "longitude": 34.7818
     }
+
     
     response = client.post("/api/recommendations/parse-context", json=payload)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"

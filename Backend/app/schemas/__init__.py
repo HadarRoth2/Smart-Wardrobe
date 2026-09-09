@@ -25,7 +25,34 @@ from app.schemas.personalization import (
     WearLogResponse,
     BatchWearLogResponse,
 )
-from app.schemas.hardware import HardwareScanRequest, HardwareScanResponse
+from app.schemas.hardware import (
+    HardwareScanRequest,
+    HardwareScanResponse,
+    LatestUnpairedTagResponse,
+)
+from app.schemas.candidate import (
+    CandidateCatalogItemBase,
+    CandidateCatalogItemCreate,
+    CandidateCatalogItemRead,
+    CandidateFilterParams,
+)
+from app.schemas.orphan import (
+    OrphanItem,
+    OrphanAnalysisResult,
+)
+from app.schemas.clique_simulation import (
+    CandidateSimulationResult,
+    SimulationBatchResult,
+)
+from app.schemas.gap_analysis import (
+    GapScoringWeights,
+    GapRecommendationItem,
+    GapAnalysisResponse,
+    OwnedItemPreview,
+    RecommendedAdditionOut,
+    WardrobeHealthSummary,
+    RecommendationExplanation,
+)
 
 __all__ = [
     "UserBase",
@@ -54,6 +81,29 @@ __all__ = [
     "BatchWearLogResponse",
     "HardwareScanRequest",
     "HardwareScanResponse",
+    "LatestUnpairedTagResponse",
     "PairNfcRequest",
     "UpdateStatusRequest",
+    "CandidateCatalogItemBase",
+    "CandidateCatalogItemCreate",
+    "CandidateCatalogItemRead",
+    "CandidateFilterParams",
+    "OrphanItem",
+    "OrphanAnalysisResult",
+    "CandidateSimulationResult",
+    "SimulationBatchResult",
+    "GapScoringWeights",
+    "GapRecommendationItem",
+    "GapAnalysisResponse",
+    "OwnedItemPreview",
+    "RecommendedAdditionOut",
+    "WardrobeHealthSummary",
+    "RecommendationExplanation",
 ]
+
+
+
+
+
+
+

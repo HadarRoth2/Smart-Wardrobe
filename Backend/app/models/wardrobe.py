@@ -243,3 +243,70 @@ class FavoriteOutfit(Base):
 
     def __repr__(self) -> str:
         return f"<FavoriteOutfit(id={self.id}, user_id={self.user_id}, items={self.item_ids})>"
+
+
+class CandidateCatalogItem(Base):
+    """
+    SQLAlchemy model representing an external curated candidate catalog staple.
+    Used by the Wardrobe Gap Analysis and Smart Shopping recommendation engine.
+    Supports pgvector (512-dim) for fast vector-similarity deduplication against user closet items.
+    """
+    __tablename__ = "candidate_catalog_items"
+
+    id = Column(
+        String,
+        primary_key=True,
+        nullable=False,
+    )
+    name = Column(
+        String,
+        nullable=False,
+    )
+    target_audience = Column(
+        String,
+        nullable=False,
+        index=True,
+    )
+    master_category = Column(
+        String,
+        nullable=False,
+        index=True,
+    )
+    sub_category = Column(
+        String,
+        nullable=False,
+    )
+    color_family = Column(
+        String,
+        nullable=False,
+        index=True,
+    )
+    is_neutral_anchor = Column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+    )
+    seasonality = Column(
+        ARRAY(String),
+        nullable=False,
+        default=list,
+        server_default=text("'{}'::text[]"),
+    )
+    clip_embedding = Column(
+        Vector(512),
+        nullable=False,
+    )
+    image_url = Column(
+        Text,
+        nullable=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    def __repr__(self) -> str:
+        return f"<CandidateCatalogItem(id='{self.id}', name='{self.name}', category='{self.master_category}', color='{self.color_family}')>"
+

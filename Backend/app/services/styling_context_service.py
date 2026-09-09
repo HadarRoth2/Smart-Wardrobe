@@ -69,17 +69,74 @@ async def extract_styling_context(prompt_text: str) -> StylingContext:
         return StylingContext.model_validate_json(response_text)
         
     except Exception as e:
-        logger.error(f"StylingContextService: Failed to extract context: {e}. Falling back to default values.", exc_info=True)
-        # Safe default fallback values
-        return StylingContext(
-            occasion="casual",
-            style_vibe=["casual"],
-            formality_level=1,
-            layer_constraints="single_layer",
-            preferred_colors=[],
-            avoid_colors=[],
-            extracted_summary_he="בקשת סטיילינג כללית ליום יום.",
-            target_time_of_day="current",
-            weather_source_applied="default",
-            inferred_temperature_feeling="mild"
-        )
+        logger.warning(f"StylingContextService: Gemini API failed ({e}). Falling back to heuristic rule parser.")
+        return _heuristic_fallback(prompt_text)
+
+
+def _heuristic_fallback(prompt_text: str) -> StylingContext:
+    prompt_lower = prompt_text.lower()
+
+    # 1. Target time of day
+    target_time = "current"
+    if any(w in prompt_lower for w in ["ערב", "evening", "לילה", "night"]):
+        target_time = "evening"
+    elif any(w in prompt_lower for w in ["בוקר", "morning"]):
+        target_time = "morning"
+    elif any(w in prompt_lower for w in ["צהריים", "afternoon"]):
+        target_time = "afternoon"
+
+    # 2. Weather feel & explicit override
+    weather_source = "gps_live_weather"
+    temp_feeling = "mild"
+    layer_constraints = "single_layer"
+
+    if any(w in prompt_lower for w in ["מושלג", "קר", "קפוא", "snow", "freezing", "cold", "גשם", "rain"]):
+        weather_source = "user_explicit_override"
+        temp_feeling = "freezing" if any(w in prompt_lower for w in ["מושלג", "קפוא", "freezing", "snow"]) else "cold"
+        layer_constraints = "heavy_layer"
+    elif any(w in prompt_lower for w in ["חם", "שרב", "hot", "warm"]):
+        weather_source = "user_explicit_override"
+        temp_feeling = "hot" if any(w in prompt_lower for w in ["שרב", "חם מאוד", "very hot"]) else "warm"
+        layer_constraints = "single_layer"
+    elif target_time != "current":
+        weather_source = "gps_forecast_weather"
+
+    # 3. Occasion
+    occasion = "casual"
+    if any(w in prompt_lower for w in ["wedding", "חתונה"]):
+        occasion = "wedding"
+    elif any(w in prompt_lower for w in ["date", "דייט"]):
+        occasion = "date"
+    elif any(w in prompt_lower for w in ["work", "עבודה", "office", "משרד"]):
+        occasion = "work"
+    elif any(w in prompt_lower for w in ["sport", "ריצה", "gym", "אימון", "run", "sporty"]):
+        occasion = "sport"
+
+    # 4. Preferred / Avoid colors
+    pref_colors = []
+    avoid_colors = []
+    if "dark blue" in prompt_lower or "כחול כהה" in prompt_lower:
+        pref_colors.append("dark blue")
+    elif "blue" in prompt_lower or "כחול" in prompt_lower:
+        pref_colors.append("blue")
+    if "white" in prompt_lower or "לבן" in prompt_lower:
+        pref_colors.append("white")
+    if "grey" in prompt_lower or "gray" in prompt_lower or "אפור" in prompt_lower:
+        pref_colors.append("grey")
+
+    if "no red" in prompt_lower or "ללא אדום" in prompt_lower or "בלי אדום" in prompt_lower:
+        avoid_colors.append("red")
+
+    return StylingContext(
+        occasion=occasion,
+        style_vibe=["casual" if occasion == "casual" else occasion],
+        formality_level=4 if occasion == "wedding" else (2 if occasion in ["date", "work"] else 1),
+        layer_constraints=layer_constraints,
+        preferred_colors=pref_colors,
+        avoid_colors=avoid_colors,
+        extracted_summary_he=f"בקשת סטיילינג ל{occasion}.",
+        target_time_of_day=target_time,
+        weather_source_applied=weather_source,
+        inferred_temperature_feeling=temp_feeling,
+    )
+

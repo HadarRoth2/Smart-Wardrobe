@@ -7,7 +7,13 @@ from typing import Any, Dict, List, Optional
 import networkx as nx
 import numpy as np
 
-from app.services.scoring_service import _has_pattern, evaluate_color_harmony
+from app.services.scoring_service import (
+    _has_pattern,
+    evaluate_color_harmony,
+    evaluate_style_compatibility,
+    can_connect_styles,
+)
+
 
 # Supported clothing categories
 SUPPORTED_CATEGORIES = frozenset({
@@ -173,6 +179,10 @@ class WardrobeGraphBuilder:
                     id_a = item_a["id"]
 
                     for idx_b, item_b in enumerate(list_b):
+                        # Strict style clash check (e.g. sporty leggings with formal heels)
+                        if not can_connect_styles(item_a, item_b):
+                            continue
+
                         color_b = item_b.get("color_hex", "")
                         has_p_b = item_b["_has_pattern"]
                         id_b = item_b["id"]
@@ -181,6 +191,9 @@ class WardrobeGraphBuilder:
                             s_semantic = float(sim_mat[idx_a, idx_b])
                         else:
                             s_semantic = 0.5
+
+                        # Style harmony
+                        s_style = evaluate_style_compatibility(item_a, item_b)
 
                         # Color harmony (cached)
                         s_color = evaluate_color_harmony(color_a, color_b)
@@ -193,11 +206,12 @@ class WardrobeGraphBuilder:
                         else:
                             s_pattern = 0.95
 
-                        weight = round(0.40 * s_semantic + 0.40 * s_color + 0.20 * s_pattern, 4)
+                        weight = round(0.35 * s_semantic + 0.30 * s_style + 0.20 * s_color + 0.15 * s_pattern, 4)
                         weight = min(1.0, max(0.0, weight))
 
                         if weight >= min_threshold:
                             graph.add_edge(id_a, id_b, weight=weight)
+
 
         return graph
 

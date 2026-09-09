@@ -110,7 +110,7 @@ export default function TabLayout() {
           title: t.tabs.analytics,
           headerTitle: t.tabs.analytics,
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'analytics' : 'analytics-outline'} size={24} color={color} />
+            <Ionicons name={focused ? 'bag-handle' : 'bag-handle-outline'} size={24} color={color} />
           ),
         }}
       />

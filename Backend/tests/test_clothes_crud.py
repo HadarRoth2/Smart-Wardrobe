@@ -6,6 +6,7 @@ from httpx import AsyncClient, ASGITransport
 from app.main import app
 from app.database import get_db
 from app.models import ClothingItem, User
+from app.core.auth import get_current_user
 
 
 class MockAsyncResult:
@@ -61,8 +62,12 @@ class MockDatabaseSession:
                     results = [i for i in results if i.season == val]
                 elif key.startswith("is_in_closet"):
                     results = [i for i in results if i.is_in_closet == val]
+                elif key.startswith("status"):
+                    results = [i for i in results if i.status == val]
+                elif key.startswith("nfc_uid"):
+                    results = [i for i in results if i.nfc_uid == val]
                 elif key.startswith("user_id"):
-                    results = [i for i in results if i.user_id == val]
+                    results = [i for i in results if i.user_id == val or str(i.user_id) == str(val)]
 
             return MockAsyncResult(results)
 
@@ -117,14 +122,21 @@ def mock_db():
 
 @pytest.fixture
 async def client(mock_db):
+    default_user_id = str(uuid.UUID("11111111-1111-1111-1111-111111111111"))
+
     async def override_get_db():
         yield mock_db
 
+    async def override_get_current_user():
+        return default_user_id
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
 
 
 # ============================================================================
@@ -288,7 +300,7 @@ async def test_get_clothing_item_by_id_not_found(client, mock_db):
     non_existent = uuid.uuid4()
     response = await client.get(f"/api/clothes/{non_existent}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Item not found"
+    assert "Item not found" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -328,7 +340,7 @@ async def test_update_clothing_item_not_found(client, mock_db):
     payload = {"name": "Does not exist"}
     response = await client.put(f"/api/clothes/{non_existent}", json=payload)
     assert response.status_code == 404
-    assert response.json()["detail"] == "Item not found"
+    assert "Item not found" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -361,4 +373,4 @@ async def test_delete_clothing_item_not_found(client, mock_db):
     non_existent = uuid.uuid4()
     response = await client.delete(f"/api/clothes/{non_existent}")
     assert response.status_code == 404
-    assert response.json()["detail"] == "Item not found"
+    assert "Item not found" in response.json()["detail"]
