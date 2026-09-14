@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,7 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,9 +14,9 @@ import * as Haptics from 'expo-haptics';
 import { colors } from '@/constants/colors';
 import { useLanguage } from '@/context/LanguageContext';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
+import { SmartShoppingSkeleton } from '@/components/gap-analysis/SmartShoppingSkeleton';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
 import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { useGapAnalysis } from '@/hooks/useGapAnalysis';
 import { RecommendedAdditionOut, Language, formatItemName } from '@/services/gapAnalysisApi';
 
@@ -37,7 +37,7 @@ const CATEGORY_TABS: Record<Language, Array<{ id: string; label: string; value: 
   ],
 };
 
-const SORT_OPTIONS: Record<Language, Array<{ id: 'gap_score' | 'delta_cliques' | 'rescued_orphans'; label: string; icon: any }>> = {
+const SORT_OPTIONS: Record<Language, Array<{ id: 'gap_score' | 'delta_cliques' | 'rescued_orphans'; label: string; icon: keyof typeof Ionicons.glyphMap }>> = {
   en: [
     { id: 'gap_score', label: 'Max Match', icon: 'sparkles-outline' },
     { id: 'delta_cliques', label: 'New Outfits', icon: 'trending-up-outline' },
@@ -51,7 +51,7 @@ const SORT_OPTIONS: Record<Language, Array<{ id: 'gap_score' | 'delta_cliques' |
 };
 
 export default function AnalyticsScreen() {
-  const { lang, isHe, toggleLanguage } = useLanguage();
+  const { lang, isHe } = useLanguage();
 
   const {
     data,
@@ -67,6 +67,44 @@ export default function AnalyticsScreen() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [activePreviewItem, setActivePreviewItem] = useState<RecommendedAdditionOut | null>(null);
+
+  const categoryScrollRef = useRef<ScrollView>(null);
+  const categoryInitialScrollDone = useRef<boolean>(false);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+
+  // Trigger smooth fade transition whenever filters or data change
+  useEffect(() => {
+    fadeAnim.setValue(0.35);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 260,
+      useNativeDriver: true,
+    }).start();
+  }, [params.target_category, params.target_orphan_id, params.sort_by, data?.recommendations, fadeAnim]);
+
+  useEffect(() => {
+    categoryInitialScrollDone.current = false;
+    const timer = setTimeout(() => {
+      if (isHe) {
+        categoryScrollRef.current?.scrollToEnd({ animated: false });
+      } else {
+        categoryScrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+      categoryInitialScrollDone.current = true;
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [lang, isHe]);
+
+  const handleCategoryContentSizeChange = () => {
+    if (!categoryInitialScrollDone.current) {
+      if (isHe) {
+        categoryScrollRef.current?.scrollToEnd({ animated: false });
+      } else {
+        categoryScrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+      categoryInitialScrollDone.current = true;
+    }
+  };
 
   const handleCategoryPress = (tab: { id: string; value: string | undefined }) => {
     Haptics.selectionAsync();
@@ -96,9 +134,9 @@ export default function AnalyticsScreen() {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        {/* Main Clean Header with Language Switcher */}
-        <View style={[styles.header, isHe && styles.rowReverse]}>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+        {/* Main Clean Header */}
+        <View style={styles.header}>
           <View style={[styles.headerTextContainer, isHe ? styles.alignRight : styles.alignLeft]}>
             <Text style={styles.headerTitle}>
               {isHe ? 'המלצות קנייה' : 'Smart Shopping'}
@@ -109,9 +147,6 @@ export default function AnalyticsScreen() {
                 : 'Curated additions to unlock maximum new outfits'}
             </Text>
           </View>
-
-          {/* Language Switcher Toggle Button */}
-          <LanguageToggle />
         </View>
 
         <ScrollView
@@ -141,8 +176,10 @@ export default function AnalyticsScreen() {
           <View style={styles.filtersSection}>
             {/* Category Filter Tabs */}
             <ScrollView
+              ref={categoryScrollRef}
               horizontal
               showsHorizontalScrollIndicator={false}
+              onContentSizeChange={handleCategoryContentSizeChange}
               contentContainerStyle={[styles.categoryScroll, isHe && styles.rowReverse]}
             >
               {categoryTabs.map((tab) => {
@@ -191,14 +228,9 @@ export default function AnalyticsScreen() {
             </View>
           </View>
 
-          {/* Loading Indicator */}
+          {/* Luxury Skeleton Loading State */}
           {loading && !refreshing ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>
-                {isHe ? 'מחשב המלצות אופטימליות...' : 'Analyzing closet and finding best matches...'}
-              </Text>
-            </View>
+            <SmartShoppingSkeleton lang={lang} />
           ) : null}
 
           {/* Error Message */}
@@ -212,9 +244,9 @@ export default function AnalyticsScreen() {
             </View>
           ) : null}
 
-          {/* Recommendations Feed */}
+          {/* Recommendations Feed with Smooth Fade Transition */}
           {!loading && data && data.recommendations.length > 0 ? (
-            <View style={styles.feedContainer}>
+            <Animated.View style={[styles.feedContainer, { opacity: fadeAnim }]}>
               {selectedOrphanItem ? (
                 <View style={[styles.targetedBanner, isHe && styles.rowReverse]}>
                   <Text style={[styles.targetedBannerText, isHe ? styles.textRight : styles.textLeft]} numberOfLines={1}>
@@ -246,7 +278,7 @@ export default function AnalyticsScreen() {
                   lang={lang}
                 />
               ))}
-            </View>
+            </Animated.View>
           ) : null}
 
           {/* Empty State */}
@@ -282,7 +314,7 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FAF6EE',
   },
   safeArea: {
     flex: 1,
@@ -292,8 +324,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 6,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
   headerTextContainer: {
     flex: 1,
@@ -314,31 +346,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
   },
   headerTitle: {
-    fontSize: 20,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 24,
     fontWeight: '800',
-    color: colors.textPrimary,
+    color: '#1E1610',
   },
   headerSubtitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 14,
+    color: '#786F66',
+    marginTop: 3,
     fontWeight: '500',
-  },
-  langButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-    marginLeft: 12,
-  },
-  langButtonText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
   },
   scrollView: {
     flex: 1,
@@ -347,34 +365,39 @@ const styles = StyleSheet.create({
     paddingBottom: 30,
   },
   filtersSection: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    marginBottom: 8,
+    backgroundColor: '#FAF6EE',
+    paddingVertical: 8,
+    marginTop: 6,
+    marginBottom: 14,
     borderBottomWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#EDE6DA',
   },
   categoryScroll: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 4,
-    gap: 6,
+    gap: 7,
   },
   categoryTab: {
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   categoryTabActive: {
-    backgroundColor: colors.primary,
+    backgroundColor: '#9E5A38',
+    borderColor: '#9E5A38',
   },
   categoryTabText: {
-    fontSize: 12,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#786F66',
   },
   categoryTabTextActive: {
-    color: '#FFFFFF',
+    color: '#FAF6EE',
     fontWeight: '700',
   },
   sortContainer: {
@@ -382,13 +405,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 8,
     gap: 8,
   },
   sortLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#786F66',
   },
   sortOptionsRow: {
     flexDirection: 'row',
@@ -397,24 +421,25 @@ const styles = StyleSheet.create({
   sortChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 4.5,
+    paddingHorizontal: 10,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE6DA',
   },
   sortChipActive: {
-    backgroundColor: colors.secondary,
-    borderColor: colors.secondary,
+    backgroundColor: '#9E5A38',
+    borderColor: '#9E5A38',
   },
   sortChipText: {
-    fontSize: 10,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#786F66',
   },
   sortChipTextActive: {
-    color: '#FFFFFF',
+    color: '#FAF6EE',
     fontWeight: '700',
   },
   loadingContainer: {
@@ -423,8 +448,9 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
   },
   loadingText: {
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 14,
+    color: '#786F66',
     marginTop: 10,
     fontWeight: '500',
   },
@@ -439,6 +465,7 @@ const styles = StyleSheet.create({
     borderColor: '#FCA5A5',
   },
   errorText: {
+    fontFamily: 'Assistant_600SemiBold',
     fontSize: 13,
     color: colors.danger,
     textAlign: 'center',
@@ -464,36 +491,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
-    marginBottom: 8,
+    marginBottom: 10,
+    marginTop: 4,
     gap: 6,
   },
   feedTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 18.5,
+    fontWeight: '800',
+    color: '#1E1610',
   },
   feedCountText: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 14,
+    color: '#786F66',
     fontWeight: '600',
   },
   targetedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#EEF2FF',
+    backgroundColor: '#FBF2E9',
     marginHorizontal: 16,
-    marginBottom: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
+    marginBottom: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
+    borderColor: '#EDE6DA',
   },
   targetedBannerText: {
-    fontSize: 12,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 14,
     fontWeight: '700',
-    color: colors.primary,
+    color: '#9E5A38',
     flex: 1,
   },
   clearTargetedButton: {

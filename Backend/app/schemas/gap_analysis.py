@@ -35,6 +35,7 @@ class UnlockedOutfit(BaseModel):
     items: List[OwnedItemPreview] = Field(..., description="List of items forming this complete look")
     rescued_orphan_count: int = Field(default=0, description="Count of rescued orphan pieces in this look")
     has_rescued_orphan: bool = Field(default=False, description="Whether this look rescues at least one dormant orphan piece")
+    score: float = Field(default=0.85, description="Average compatibility score of the outfit")
     style_vibe: str = Field(default="לוק משלים מדויק", description="Hebrew style vibe tag for the look")
 
 

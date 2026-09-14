@@ -62,17 +62,17 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
       >
         {/* Status Tag Badge */}
         {isCandidatePiece ? (
-          <View style={[styles.candidateBadgePill, isHe && styles.rowReverse]}>
-            <Ionicons name="sparkles" size={9} color="#FFF" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
+          <View style={[styles.candidateBadgePill, isHe ? { right: 4 } : { left: 4 }, isHe && styles.rowReverse]}>
+            <Ionicons name="sparkles" size={9} color="#FAF6EE" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
             <Text style={styles.candidateBadgeText}>{isHe ? 'פריט קנייה' : 'Shopping Pick'}</Text>
           </View>
         ) : piece.is_rescued_orphan ? (
-          <View style={[styles.rescuedBadgePill, isHe && styles.rowReverse]}>
-            <Ionicons name="heart" size={9} color="#FFF" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
+          <View style={[styles.rescuedBadgePill, isHe ? { right: 4 } : { left: 4 }, isHe && styles.rowReverse]}>
+            <Ionicons name="heart" size={9} color="#FAF6EE" style={isHe ? { marginLeft: 2 } : { marginRight: 2 }} />
             <Text style={styles.rescuedBadgeText}>{isHe ? 'ניצל בארון!' : 'Rescued!'}</Text>
           </View>
         ) : (
-          <View style={styles.ownedBadgePill}>
+          <View style={[styles.ownedBadgePill, isHe ? { right: 4 } : { left: 4 }]}>
             <Text style={styles.ownedBadgeText}>{isHe ? 'מהארון שלך' : 'From Closet'}</Text>
           </View>
         )}
@@ -88,7 +88,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
             />
           ) : (
             <View style={styles.pieceImagePlaceholder}>
-              <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
+              <Ionicons name="shirt-outline" size={24} color="#786F66" />
             </View>
           )}
 
@@ -97,14 +97,6 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
             <View style={[styles.colorDot, { backgroundColor: piece.color_family }]} />
           ) : null}
         </View>
-
-        {/* Garment Label & Category */}
-        <Text style={styles.pieceName} numberOfLines={1}>
-          {formatItemName(piece.name, lang, piece.master_category, piece.color_family)}
-        </Text>
-        <Text style={styles.pieceCategory} numberOfLines={1}>
-          {formatCategory(piece.master_category, lang)}
-        </Text>
       </View>
     );
   };
@@ -120,7 +112,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
         {/* Header */}
         <View style={[styles.modalHeader, isHe && styles.rowReverse]}>
           <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
-            <Ionicons name="close" size={24} color={colors.textPrimary} />
+            <Ionicons name="close" size={24} color="#1E1610" />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>
             {isHe ? 'לוקים חדשים שנפתחים' : 'Unlocked Outfits Preview'}
@@ -135,7 +127,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
           {/* Key Candidate Piece Showcase */}
           <View style={styles.keyPieceCard}>
             <View style={[styles.keyPieceBadge, isHe ? styles.selfEnd : styles.selfStart, isHe && styles.rowReverse]}>
-              <Ionicons name="key-outline" size={14} color="#FFF" />
+              <Ionicons name="sparkles" size={13} color="#FAF6EE" />
               <Text style={[styles.keyPieceBadgeText, isHe ? { marginRight: 4 } : { marginLeft: 4 }]}>
                 {isHe ? 'הפריט המחבר (פריט הקנייה)' : 'Core Addition (Recommended)'}
               </Text>
@@ -151,7 +143,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                   />
                 ) : (
                   <View style={styles.keyImagePlaceholder}>
-                    <Ionicons name="shirt-outline" size={32} color={colors.textSecondary} />
+                    <Ionicons name="shirt-outline" size={32} color="#786F66" />
                   </View>
                 )}
               </View>
@@ -166,9 +158,9 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                 <View style={styles.gainStatRow}>
                   <Text style={styles.gainStatText}>
                     {isHe ? (
-                      <>פותח <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> שילובים שלמים חדשים</>
+                      <>פותח <Text style={styles.gainStatHighlight}>{item.delta_cliques}</Text> שילובים שלמים חדשים</>
                     ) : (
-                      <>Unlocks <Text style={{ fontWeight: '800', color: colors.secondary }}>{item.delta_cliques}</Text> complete new outfits</>
+                      <>Unlocks <Text style={styles.gainStatHighlight}>{item.delta_cliques}</Text> complete new outfits</>
                     )}
                   </Text>
                 </View>
@@ -178,7 +170,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
           {/* Section: Full Outfits Unlocked */}
           <View style={[styles.sectionHeader, isHe && styles.rowReverse]}>
-            <Ionicons name="layers-outline" size={18} color={colors.primary} />
+            <Ionicons name="layers-outline" size={18} color="#9E5A38" />
             <Text style={[styles.sectionTitle, isHe ? { marginRight: 6 } : { marginLeft: 6 }]}>
               {isHe ? 'הלוקים המלאים שנבנים עם פריטי הארון שלך:' : 'Complete outfits made with your wardrobe:'}
             </Text>
@@ -199,14 +191,14 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
                     {outfit.has_rescued_orphan ? (
                       <View style={[styles.rescueHighlightBadge, isHe && styles.rowReverse]}>
-                        <Ionicons name="sparkles" size={12} color="#B45309" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                        <Ionicons name="sparkles" size={12} color="#4A6B53" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
                         <Text style={styles.rescueHighlightText}>
                           {isHe ? 'מחבר פריט תקוע מהארון' : 'Rescues unused item'}
                         </Text>
                       </View>
                     ) : (
                       <View style={[styles.vibeHighlightBadge, isHe && styles.rowReverse]}>
-                        <Ionicons name="checkmark-circle-outline" size={12} color={colors.primary} style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                        <Ionicons name="checkmark-circle-outline" size={12} color="#9E5A38" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
                         <Text style={styles.vibeHighlightText}>
                           {isHe ? 'שילוב מושלם' : 'Perfect Match'}
                         </Text>
@@ -234,7 +226,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                 >
                   {owned.is_rescued_orphan && (
                     <View style={[styles.rescuedPill, isHe && styles.rowReverse]}>
-                      <Ionicons name="heart" size={10} color="#FFF" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
+                      <Ionicons name="heart" size={10} color="#FAF6EE" style={isHe ? { marginLeft: 3 } : { marginRight: 3 }} />
                       <Text style={styles.rescuedPillText}>{isHe ? 'ניצל בארון!' : 'Rescued!'}</Text>
                     </View>
                   )}
@@ -248,7 +240,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
                       />
                     ) : (
                       <View style={styles.itemImagePlaceholder}>
-                        <Ionicons name="shirt-outline" size={24} color={colors.textSecondary} />
+                        <Ionicons name="shirt-outline" size={24} color="#786F66" />
                       </View>
                     )}
                   </View>
@@ -264,7 +256,7 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 
           {/* Styling Rationale Note */}
           <View style={[styles.valueSummaryBox, isHe && styles.rowReverse]}>
-            <Ionicons name="bulb-outline" size={20} color={colors.primary} style={isHe ? styles.bulbIconHe : styles.bulbIconEn} />
+            <Ionicons name="bulb-outline" size={20} color="#9E5A38" style={isHe ? styles.bulbIconHe : styles.bulbIconEn} />
             <Text style={[styles.valueSummaryText, isHe ? styles.textRight : styles.textLeft]}>
               {isHe
                 ? 'בזכות התאמה בהרמוניית צבעים, גזרות ופלטה סגנונית, הוספת הפריט הזה מחברת את כל הפריטים הבודדים שהיו תקועים בארון ומאפשרת לך ללבוש אותם בלוקים מלאים בביטחון.'
@@ -280,25 +272,26 @@ export const OutfitPreviewModal: React.FC<OutfitPreviewModalProps> = ({
 const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FAF6EE',
   },
   modalHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.card,
+    borderBottomColor: '#EDE6DA',
+    backgroundColor: '#FAF6EE',
   },
   closeButton: {
     padding: 6,
   },
   modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.textPrimary,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1E1610',
   },
   scrollContent: {
     padding: 16,
@@ -309,43 +302,42 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 16,
     marginBottom: 20,
-    borderWidth: 1.5,
-    borderColor: 'rgba(124, 58, 237, 0.25)',
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
   keyPieceBadge: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: colors.secondary,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    backgroundColor: '#9E5A38',
+    paddingVertical: 4.5,
+    paddingHorizontal: 11,
     borderRadius: 12,
     marginBottom: 12,
   },
   keyPieceBadgeText: {
-    color: '#FFF',
-    fontSize: 11,
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
+    fontSize: 12,
     fontWeight: '700',
-    marginRight: 4,
   },
   keyPieceRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
   },
   keyImageWrapper: {
-    width: 85,
-    height: 100,
-    borderRadius: 12,
+    width: 90,
+    height: 105,
+    borderRadius: 13,
     overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAF7F2',
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    marginLeft: 14,
+    borderColor: '#EDE6DA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -361,42 +353,49 @@ const styles = StyleSheet.create({
   },
   keyPieceDetails: {
     flex: 1,
-    alignItems: 'flex-end',
   },
   keyPieceTitle: {
-    fontSize: 16,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 17,
     fontWeight: '700',
-    color: colors.textPrimary,
-    textAlign: 'right',
+    color: '#1E1610',
     marginBottom: 4,
   },
   keyPieceMeta: {
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13.5,
+    color: '#786F66',
     marginBottom: 8,
-    textAlign: 'right',
   },
   gainStatRow: {
-    backgroundColor: 'rgba(124, 58, 237, 0.08)',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    backgroundColor: '#FBF2E9',
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    alignSelf: 'flex-start',
   },
   gainStatText: {
-    fontSize: 12,
-    color: colors.textPrimary,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13,
+    color: '#1E1610',
+  },
+  gainStatHighlight: {
+    fontFamily: 'Assistant_700Bold',
+    fontWeight: '800',
+    color: '#9E5A38',
   },
   sectionHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 14,
   },
   sectionTitle: {
-    fontSize: 15,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.textPrimary,
-    marginRight: 6,
-    textAlign: 'right',
+    color: '#1E1610',
   },
   outfitsList: {
     gap: 16,
@@ -407,142 +406,151 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
     shadowRadius: 8,
     elevation: 2,
   },
   outfitCardHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#FAF2E9',
   },
   outfitIndexBadge: {
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    backgroundColor: '#FAF2E9',
+    paddingVertical: 3.5,
+    paddingHorizontal: 9,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   outfitIndexText: {
-    fontSize: 12,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12.5,
     fontWeight: '700',
-    color: colors.textPrimary,
+    color: '#9E5A38',
   },
   rescueHighlightBadge: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF3C7',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    backgroundColor: '#EEF4F0',
+    paddingVertical: 3.5,
+    paddingHorizontal: 9,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D0E3D6',
   },
   rescueHighlightText: {
-    fontSize: 11,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#4A6B53',
   },
   vibeHighlightBadge: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    backgroundColor: '#FBF2E9',
+    paddingVertical: 3.5,
+    paddingHorizontal: 9,
     borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   vibeHighlightText: {
-    fontSize: 11,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12,
     fontWeight: '600',
-    color: colors.primary,
+    color: '#9E5A38',
   },
   piecesRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 8,
   },
   pieceSlotCard: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FAF7F2',
     borderRadius: 12,
-    padding: 6,
+    padding: 4,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#EDE6DA',
     position: 'relative',
   },
   candidateSlotCard: {
-    borderColor: 'rgba(124, 58, 237, 0.4)',
+    borderColor: '#9E5A38',
     borderWidth: 1.5,
-    backgroundColor: 'rgba(124, 58, 237, 0.02)',
+    backgroundColor: '#FBF2E9',
   },
   rescuedSlotCard: {
-    borderColor: 'rgba(245, 158, 11, 0.5)',
+    borderColor: '#4A6B53',
     borderWidth: 1.5,
-    backgroundColor: 'rgba(245, 158, 11, 0.03)',
+    backgroundColor: '#EEF4F0',
   },
   candidateBadgePill: {
     position: 'absolute',
     top: 4,
-    right: 4,
     zIndex: 10,
-    backgroundColor: colors.secondary,
-    flexDirection: 'row-reverse',
+    backgroundColor: '#9E5A38',
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 1,
-    paddingHorizontal: 4,
+    paddingVertical: 1.5,
+    paddingHorizontal: 5,
     borderRadius: 6,
   },
   candidateBadgeText: {
-    color: '#FFF',
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
     fontSize: 8,
     fontWeight: '700',
   },
   rescuedBadgePill: {
     position: 'absolute',
     top: 4,
-    right: 4,
     zIndex: 10,
-    backgroundColor: colors.warning,
-    flexDirection: 'row-reverse',
+    backgroundColor: '#4A6B53',
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 1,
-    paddingHorizontal: 4,
+    paddingVertical: 1.5,
+    paddingHorizontal: 5,
     borderRadius: 6,
   },
   rescuedBadgeText: {
-    color: '#FFF',
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
     fontSize: 8,
     fontWeight: '700',
   },
   ownedBadgePill: {
     position: 'absolute',
     top: 4,
-    right: 4,
     zIndex: 10,
-    backgroundColor: '#E2E8F0',
-    paddingVertical: 1,
-    paddingHorizontal: 4,
+    backgroundColor: '#EDE6DA',
+    paddingVertical: 1.5,
+    paddingHorizontal: 5,
     borderRadius: 6,
   },
   ownedBadgeText: {
-    color: '#475569',
+    fontFamily: 'Assistant_600SemiBold',
+    color: '#786F66',
     fontSize: 8,
     fontWeight: '600',
   },
   pieceImageWrapper: {
     width: '100%',
-    height: 85,
+    height: 84,
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 14,
-    marginBottom: 6,
+    marginTop: 16,
+    marginBottom: 2,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -566,22 +574,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FFFFFF',
   },
-  pieceName: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: 2,
-    width: '100%',
-  },
-  pieceCategory: {
-    fontSize: 9,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    width: '100%',
-  },
   connectedGrid: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
     marginBottom: 20,
@@ -593,28 +587,29 @@ const styles = StyleSheet.create({
     padding: 10,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#EDE6DA',
     position: 'relative',
   },
   rescuedBorder: {
-    borderColor: colors.warning,
+    borderColor: '#4A6B53',
     borderWidth: 1.5,
-    backgroundColor: '#FFFDF5',
+    backgroundColor: '#EEF4F0',
   },
   rescuedPill: {
     position: 'absolute',
     top: 6,
     right: 6,
     zIndex: 10,
-    backgroundColor: colors.warning,
-    flexDirection: 'row-reverse',
+    backgroundColor: '#4A6B53',
+    flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 2,
     paddingHorizontal: 6,
     borderRadius: 8,
   },
   rescuedPillText: {
-    color: '#FFF',
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
     fontSize: 9,
     fontWeight: '700',
   },
@@ -638,25 +633,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   itemName: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 13,
     fontWeight: '700',
-    color: colors.textPrimary,
+    color: '#1E1610',
     textAlign: 'center',
     marginBottom: 2,
   },
   itemCategory: {
+    fontFamily: 'Assistant_600SemiBold',
     fontSize: 11,
-    color: colors.textSecondary,
+    color: '#786F66',
     textAlign: 'center',
   },
   valueSummaryBox: {
-    flexDirection: 'row-reverse',
-    backgroundColor: 'rgba(37, 99, 235, 0.06)',
+    flexDirection: 'row',
+    backgroundColor: '#FBF2E9',
     borderRadius: 14,
     padding: 14,
     alignItems: 'flex-start',
     borderWidth: 1,
-    borderColor: 'rgba(37, 99, 235, 0.15)',
+    borderColor: '#EDE6DA',
   },
   bulbIconHe: {
     marginLeft: 10,
@@ -689,8 +686,9 @@ const styles = StyleSheet.create({
   },
   valueSummaryText: {
     flex: 1,
-    fontSize: 12,
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 13,
     lineHeight: 18,
-    color: colors.textPrimary,
+    color: '#5C544D',
   },
 });

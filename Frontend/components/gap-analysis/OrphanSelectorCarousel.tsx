@@ -13,8 +13,6 @@ import { colors } from '@/constants/colors';
 import {
   OrphanItem,
   Language,
-  formatCategory,
-  formatItemName,
   resolveImageUrl,
 } from '@/services/gapAnalysisApi';
 
@@ -29,17 +27,52 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
   orphans,
   selectedOrphanId,
   onSelectOrphan,
-  lang = 'en',
+  lang = 'he',
 }) => {
-  if (!orphans || orphans.length === 0) return null;
+  const isHe = lang === 'he';
+  const isAllSelected = !selectedOrphanId;
+  const scrollRef = React.useRef<ScrollView>(null);
+  const initialScrollDone = React.useRef(false);
+
+  React.useEffect(() => {
+    initialScrollDone.current = false;
+    setTimeout(() => {
+      if (isHe) {
+        scrollRef.current?.scrollToEnd({ animated: false });
+      } else {
+        scrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+      initialScrollDone.current = true;
+    }, 50);
+  }, [lang, orphans, isHe]);
+
+  // Sort orphans by outfit count ascending (fewest combinations first)
+  const sortedOrphans = React.useMemo(() => {
+    return [...orphans].sort((a, b) => {
+      const countA = a.valid_3clique_count ?? 0;
+      const countB = b.valid_3clique_count ?? 0;
+      if (countA !== countB) {
+        return countA - countB;
+      }
+      return (a.degree ?? 0) - (b.degree ?? 0);
+    });
+  }, [orphans]);
 
   const handleSelect = (id?: string) => {
     Haptics.selectionAsync();
     onSelectOrphan(id);
   };
 
-  const isAllSelected = !selectedOrphanId;
-  const isHe = lang === 'he';
+  const handleContentSizeChange = () => {
+    if (!initialScrollDone.current) {
+      if (isHe) {
+        scrollRef.current?.scrollToEnd({ animated: false });
+      } else {
+        scrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+      initialScrollDone.current = true;
+    }
+  };
 
   const formatOutfitCount = (count: number) => {
     if (isHe) {
@@ -62,8 +95,10 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
 
       {/* Horizontal Carousel */}
       <ScrollView
+        ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
+        onContentSizeChange={handleContentSizeChange}
         contentContainerStyle={[styles.scrollContent, isHe && styles.rowReverse]}
       >
         {/* 'All Closet' Reset Card */}
@@ -88,7 +123,7 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
         </TouchableOpacity>
 
         {/* Orphan Item Cards */}
-        {orphans.map((orphan) => {
+        {sortedOrphans.map((orphan) => {
           const isSelected = selectedOrphanId === orphan.item_id;
           const resolvedImg = resolveImageUrl(orphan.image_url);
 
@@ -130,14 +165,6 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
                   </Text>
                 </View>
               </View>
-
-              {/* Item Details */}
-              <Text style={styles.itemName} numberOfLines={1}>
-                {formatItemName(orphan.name, lang, orphan.category)}
-              </Text>
-              <Text style={styles.itemCategory} numberOfLines={1}>
-                {formatCategory(orphan.category, lang)}
-              </Text>
             </TouchableOpacity>
           );
         })}
@@ -148,12 +175,13 @@ export const OrphanSelectorCarousel: React.FC<OrphanSelectorCarouselProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 6,
-    paddingVertical: 10,
-    backgroundColor: '#FFF',
+    marginTop: 8,
+    marginBottom: 12,
+    paddingVertical: 12,
+    backgroundColor: '#FAF6EE',
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#EDE6DA',
   },
   headerRow: {
     flexDirection: 'row',
@@ -166,20 +194,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
   },
   title: {
-    fontSize: 15,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.textPrimary || '#1F2937',
+    color: '#1E1610',
   },
   badge: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FBF2E9',
     paddingVertical: 2,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   badgeText: {
-    fontSize: 11,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12,
     fontWeight: '700',
-    color: '#DC2626',
+    color: '#9E5A38',
   },
   scrollContent: {
     flexDirection: 'row',
@@ -187,56 +219,59 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   allCard: {
-    width: 78,
-    height: 122,
-    borderRadius: 12,
-    backgroundColor: '#F9FAFB',
-    borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 6,
-  },
-  allCardSelected: {
-    borderColor: colors.primary || '#4F46E5',
-    backgroundColor: '#EEF2FF',
-  },
-  allIconWrapper: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#EDE9FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  allIconWrapperSelected: {
-    backgroundColor: colors.primary || '#4F46E5',
-  },
-  allCardTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary || '#1F2937',
-    textAlign: 'center',
-  },
-  allCardTitleSelected: {
-    color: colors.primary || '#4F46E5',
-    fontWeight: '700',
-  },
-  orphanCard: {
-    width: 92,
-    height: 122,
+    width: 74,
+    height: 82,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    padding: 6,
+    borderColor: '#EDE6DA',
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
+  },
+  allCardSelected: {
+    borderColor: '#9E5A38',
+    backgroundColor: '#FBF2E9',
+  },
+  allIconWrapper: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FAF2E9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  allIconWrapperSelected: {
+    backgroundColor: '#9E5A38',
+  },
+  allCardTitle: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1E1610',
+    textAlign: 'center',
+  },
+  allCardTitleSelected: {
+    color: '#9E5A38',
+    fontFamily: 'Assistant_700Bold',
+    fontWeight: '700',
+  },
+  orphanCard: {
+    width: 74,
+    height: 82,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#EDE6DA',
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
   },
   orphanCardSelected: {
-    borderColor: colors.primary || '#4F46E5',
-    backgroundColor: '#F5F3FF',
+    borderColor: '#9E5A38',
+    backgroundColor: '#FBF2E9',
   },
   selectedCheckmark: {
     position: 'absolute',
@@ -245,19 +280,18 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: colors.primary || '#4F46E5',
+    backgroundColor: '#9E5A38',
     alignItems: 'center',
     justifyContent: 'center',
   },
   imageWrapper: {
-    width: 68,
-    height: 62,
+    width: 64,
+    height: 72,
     borderRadius: 8,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FAF7F2',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginBottom: 4,
     overflow: 'hidden',
   },
   garmentImage: {
@@ -273,7 +307,7 @@ const styles = StyleSheet.create({
     bottom: 2,
     backgroundColor: 'rgba(239, 68, 68, 0.92)',
     paddingVertical: 1,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     borderRadius: 4,
   },
   statusPillWarn: {
@@ -281,20 +315,7 @@ const styles = StyleSheet.create({
   },
   statusPillText: {
     color: '#FFF',
-    fontSize: 8,
-    fontWeight: '700',
-  },
-  itemName: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textPrimary || '#1F2937',
-    textAlign: 'center',
-    width: '100%',
-  },
-  itemCategory: {
     fontSize: 9,
-    color: colors.textSecondary || '#6B7280',
-    textAlign: 'center',
-    width: '100%',
+    fontWeight: '700',
   },
 });
