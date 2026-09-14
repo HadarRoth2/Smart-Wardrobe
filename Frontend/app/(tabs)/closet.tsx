@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -8,7 +8,6 @@ import {
   RefreshControl,
   ActivityIndicator,
   ScrollView,
-  Alert,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,10 +20,7 @@ import { colors } from '@/constants/colors';
 import {
   ClothingItem,
   fetchClothingItems,
-  updateClothingStatus,
-  deleteClothingItem,
 } from '@/services/clothesApi';
-import { logSingleItemWear } from '@/services/personalizationApi';
 import { useLanguage } from '@/context/LanguageContext';
 import { ItemDetailModal } from '@/components/ItemDetailModal';
 
@@ -51,22 +47,22 @@ export default function ClosetScreen() {
   const [selectedDetailItem, setSelectedDetailItem] = useState<ClothingItem | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
-  const [loggedWearIds, setLoggedWearIds] = useState<Set<string>>(new Set());
-  const [loggingWearId, setLoggingWearId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleDetailStatusUpdated = (updatedItem: ClothingItem) => {
-    setItems((prevItems) =>
-      prevItems.map((it) => (it.id === updatedItem.id ? updatedItem : it))
-    );
-    setSelectedDetailItem(updatedItem);
-  };
+  const categoryScrollRef = useRef<ScrollView>(null);
+  const hasInitialScrolled = useRef<boolean>(false);
 
-  const handleDetailItemDeleted = (deletedId: string) => {
-    setItems((prevItems) => prevItems.filter((it) => it.id !== deletedId));
-    setSelectedDetailItem(null);
-  };
+  useEffect(() => {
+    hasInitialScrolled.current = false;
+    const timer = setTimeout(() => {
+      if (isRTL) {
+        categoryScrollRef.current?.scrollToEnd({ animated: false });
+      } else {
+        categoryScrollRef.current?.scrollTo({ x: 0, animated: false });
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [isRTL]);
 
   const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -74,20 +70,44 @@ export default function ClosetScreen() {
     }
   };
 
+  const lastLocalUpdate = useRef<number>(0);
+
+  const handleDetailStatusUpdated = (updatedItem: ClothingItem) => {
+    lastLocalUpdate.current = Date.now();
+    setItems((prevItems) =>
+      prevItems.map((it) => (it.id === updatedItem.id ? { ...it, ...updatedItem } : it))
+    );
+    // Only update detail item if the modal is actively open for this item; keep current state otherwise
+    setSelectedDetailItem((prev) => (prev && prev.id === updatedItem.id ? { ...prev, ...updatedItem } : prev));
+  };
+
+  const handleDetailItemDeleted = (deletedId: string) => {
+    lastLocalUpdate.current = Date.now();
+    setItems((prevItems) => prevItems.filter((it) => it.id !== deletedId));
+    setSelectedDetailItem((prev) => (prev && prev.id === deletedId ? null : prev));
+  };
+
   /**
    * Load all items from the backend database
    */
   const loadItems = useCallback(async (isPullToRefresh = false) => {
+    // Guard against overwriting recent local updates on modal close focus triggers
+    if (!isPullToRefresh && Date.now() - lastLocalUpdate.current < 5000) {
+      return;
+    }
+
     if (isPullToRefresh) {
       setIsRefreshing(true);
     } else {
-      setIsLoading(true);
+      setIsLoading((prev) => (items.length === 0 ? true : prev));
     }
     setErrorMessage(null);
 
     try {
       const data = await fetchClothingItems(undefined);
-      setItems(data);
+      if (Date.now() - lastLocalUpdate.current >= 5000) {
+        setItems(data || []);
+      }
       if (isPullToRefresh) {
         triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
       }
@@ -98,20 +118,25 @@ export default function ClosetScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [t.common.error]);
+  }, [t.common.error, items.length]);
 
   const silentSyncItems = useCallback(async () => {
+    // Avoid overwriting fresh optimistic updates with in-flight stale server data
+    if (Date.now() - lastLocalUpdate.current < 5000) return;
+
     try {
       const data = await fetchClothingItems(undefined);
+      if (Date.now() - lastLocalUpdate.current < 5000) return;
+
       setItems((prev) => {
         if (JSON.stringify(prev) !== JSON.stringify(data)) {
-          return data;
+          return data || [];
         }
         return prev;
       });
       setSelectedDetailItem((currentDetail) => {
         if (!currentDetail) return null;
-        const matching = data.find((d) => d.id === currentDetail.id);
+        const matching = data?.find((d) => d.id === currentDetail.id);
         if (matching && JSON.stringify(matching) !== JSON.stringify(currentDetail)) {
           return matching;
         }
@@ -126,10 +151,10 @@ export default function ClosetScreen() {
     useCallback(() => {
       loadItems();
 
-      // Live 2-second background sync for hardware wardrobe scan events
+      // Live 3-second background sync for hardware wardrobe scan events
       const syncInterval = setInterval(() => {
         silentSyncItems();
-      }, 2000);
+      }, 3000);
 
       return () => {
         clearInterval(syncInterval);
@@ -174,115 +199,9 @@ export default function ClosetScreen() {
   });
 
   /**
-   * Toggle between 'in_wardrobe' and 'in_laundry' status
-   */
-  const handleToggleClosetStatus = async (item: ClothingItem) => {
-    if (updatingIds.has(item.id)) return;
-
-    const previousInCloset = item.is_in_closet;
-    const newInCloset = !previousInCloset;
-    const newStatus = newInCloset ? 'in_wardrobe' : 'in_laundry';
-
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-
-    // Optimistic UI update
-    setItems((prevItems) =>
-      prevItems.map((it) =>
-        it.id === item.id
-          ? { ...it, is_in_closet: newInCloset, status: newStatus }
-          : it
-      )
-    );
-
-    setUpdatingIds((prev) => new Set(prev).add(item.id));
-
-    try {
-      await updateClothingStatus(item.id, newStatus, false);
-    } catch {
-      // Revert on error
-      setItems((prevItems) =>
-        prevItems.map((it) =>
-          it.id === item.id
-            ? { ...it, is_in_closet: previousInCloset, status: item.status }
-            : it
-        )
-      );
-      Alert.alert(t.common.error, t.common.retry);
-    } finally {
-      setUpdatingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(item.id);
-        return next;
-      });
-    }
-  };
-
-  /**
-   * Delete item with confirmation
-   */
-  const handleDeleteItem = (item: ClothingItem) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-
-    Alert.alert(
-      t.modals.clothingPreview.deleteConfirm,
-      `${t.modals.clothingPreview.deleteConfirmDesc} (${item.name})`,
-      [
-        {
-          text: t.common.cancel,
-          style: 'cancel',
-        },
-        {
-          text: t.common.delete,
-          style: 'destructive',
-          onPress: async () => {
-            const backupItems = [...items];
-            setItems((prev) => prev.filter((it) => it.id !== item.id));
-
-            try {
-              await deleteClothingItem(item.id);
-            } catch {
-              setItems(backupItems);
-              Alert.alert(t.common.error, t.common.retry);
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  /**
-   * Log wear event for single item
-   */
-  const handleLogItemWear = async (item: ClothingItem) => {
-    if (loggedWearIds.has(item.id) || loggingWearId === item.id) return;
-
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setLoggingWearId(item.id);
-
-    try {
-      await logSingleItemWear(item.id);
-      setLoggedWearIds((prev) => new Set(prev).add(item.id));
-
-      if (Platform.OS === 'web') {
-        window.alert(t.closet.itemCard.wornSuccess);
-      } else {
-        Alert.alert('✨', t.closet.itemCard.wornSuccess);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t.common.error;
-      Alert.alert(t.common.error, msg);
-    } finally {
-      setLoggingWearId(null);
-    }
-  };
-
-  /**
-   * Render single clothing item card
+   * Render single minimalist clothing catalog card
    */
   const renderClothingCard = ({ item }: { item: ClothingItem }) => {
-    const isUpdating = updatingIds.has(item.id);
-    const catKey = normalizeCategory(item.category);
-    const displayCategory = t.closet.categories[catKey] ?? item.category;
     const isLaundry = item.is_in_closet === false || item.status === 'in_laundry';
 
     return (
@@ -294,7 +213,7 @@ export default function ClosetScreen() {
         }}
         activeOpacity={0.88}
       >
-        {/* Image Container */}
+        {/* Garment Cutout Image Container */}
         <View style={[styles.imageWrapper, isLaundry && styles.imageWrapperLaundry]}>
           <Image
             source={{ uri: item.image_url }}
@@ -303,13 +222,13 @@ export default function ClosetScreen() {
             transition={200}
           />
 
-          {/* Distinctive Status Overlay Badge for In Laundry Items */}
+          {/* Sleek Minimalist Floating Pill for In Laundry Items */}
           {isLaundry ? (
-            <View style={[styles.laundryOverlayBadge, { flexDirection }]}>
+            <View style={[styles.laundryOverlayBadge, isRTL ? styles.laundryBadgeRTL : styles.laundryBadgeLTR, { flexDirection }]}>
               <Ionicons
                 name="water"
                 size={11}
-                color="#FFFFFF"
+                color="#9E5A38"
                 style={isRTL ? { marginLeft: 3 } : { marginRight: 3 }}
               />
               <Text style={styles.laundryOverlayBadgeText}>
@@ -317,8 +236,10 @@ export default function ClosetScreen() {
               </Text>
             </View>
           ) : null}
+        </View>
 
-          {/* Color Dot Swatch */}
+        {/* Clean Single-Line Info Row (Title + Color Swatch Dot) */}
+        <View style={[styles.cardInfoRow, { flexDirection }]}>
           {item.color_hex ? (
             <View
               style={[
@@ -327,20 +248,6 @@ export default function ClosetScreen() {
               ]}
             />
           ) : null}
-
-          {/* Delete Action Button */}
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={() => handleDeleteItem(item)}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="trash-outline" size={16} color={colors.danger} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Card Info Section */}
-        <View style={styles.cardContent}>
           <Text
             style={[
               styles.itemName,
@@ -352,96 +259,6 @@ export default function ClosetScreen() {
           >
             {item.name}
           </Text>
-
-          <View style={[styles.badgeRow, { flexDirection }]}>
-            {/* Category Tag */}
-            <View style={[styles.categoryBadge, isLaundry && styles.categoryBadgeLaundry]}>
-              <Text
-                style={[
-                  styles.categoryBadgeText,
-                  isLaundry && styles.categoryBadgeTextLaundry,
-                ]}
-              >
-                {displayCategory}
-              </Text>
-            </View>
-          </View>
-
-          <View style={[styles.cardActionsRow, { flexDirection }]}>
-            {/* Status Toggle Pill Button */}
-            <TouchableOpacity
-              style={[
-                styles.statusToggle,
-                { flexDirection },
-                !isLaundry ? styles.statusInCloset : styles.statusLaundry,
-                isUpdating && { opacity: 0.8 },
-              ]}
-              onPress={() => handleToggleClosetStatus(item)}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={!isLaundry ? 'checkmark-circle' : 'refresh-circle'}
-                size={13}
-                color={!isLaundry ? colors.success : colors.warning}
-                style={isRTL ? styles.statusIconRTL : styles.statusIconLTR}
-              />
-              <Text
-                style={[
-                  styles.statusToggleText,
-                  !isLaundry
-                    ? styles.statusTextInCloset
-                    : styles.statusTextLaundry,
-                ]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {!isLaundry ? t.closet.itemCard.inClosetBadge : t.closet.itemCard.laundryBadge}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Log Wear Today Button */}
-            <TouchableOpacity
-              style={[
-                styles.wearTodayButton,
-                { flexDirection },
-                loggedWearIds.has(item.id) && styles.wearTodayButtonActive,
-                isLaundry && styles.wearTodayButtonDisabled,
-              ]}
-              onPress={() => handleLogItemWear(item)}
-              disabled={loggedWearIds.has(item.id) || loggingWearId === item.id || isLaundry}
-              activeOpacity={0.75}
-            >
-              {loggingWearId === item.id ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Ionicons
-                    name={loggedWearIds.has(item.id) ? 'checkmark-circle' : 'shirt'}
-                    size={11}
-                    color={
-                      loggedWearIds.has(item.id)
-                        ? '#FFFFFF'
-                        : isLaundry
-                        ? colors.textSecondary
-                        : colors.primary
-                    }
-                    style={isRTL ? { marginLeft: 3 } : { marginRight: 3 }}
-                  />
-                  <Text
-                    style={[
-                      styles.wearTodayButtonText,
-                      loggedWearIds.has(item.id) && styles.wearTodayButtonTextActive,
-                      isLaundry && styles.wearTodayButtonTextDisabled,
-                    ]}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {loggedWearIds.has(item.id) ? t.closet.itemCard.woreToday : t.closet.itemCard.markWorn}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
         </View>
       </TouchableOpacity>
     );
@@ -456,8 +273,8 @@ export default function ClosetScreen() {
     if (selectedStatusTab === 'in_laundry') {
       return (
         <View style={styles.emptyContainer}>
-          <View style={[styles.emptyIconCircle, { backgroundColor: 'rgba(245, 158, 11, 0.1)' }]}>
-            <Ionicons name="sparkles-outline" size={50} color={colors.warning} />
+          <View style={[styles.emptyIconCircle, { backgroundColor: '#FBF2E9' }]}>
+            <Ionicons name="sparkles-outline" size={44} color="#9E5A38" />
           </View>
           <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>
             {t.closet.emptyLaundryTitle}
@@ -473,7 +290,7 @@ export default function ClosetScreen() {
       return (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconCircle}>
-            <Ionicons name="shirt-outline" size={56} color={colors.textSecondary} />
+            <Ionicons name="shirt-outline" size={44} color="#786F66" />
           </View>
           <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>
             {t.closet.emptyInClosetTitle}
@@ -484,12 +301,12 @@ export default function ClosetScreen() {
           <TouchableOpacity
             style={[styles.emptyButton, { flexDirection }]}
             onPress={() => router.push('/add-item')}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
             <Ionicons
               name="add-outline"
-              size={20}
-              color="#FFFFFF"
+              size={18}
+              color="#FAF6EE"
               style={isRTL ? styles.buttonIconRTL : styles.buttonIconLTR}
             />
             <Text style={styles.emptyButtonText}>{t.closet.emptyAddBtn}</Text>
@@ -503,7 +320,7 @@ export default function ClosetScreen() {
     return (
       <View style={styles.emptyContainer}>
         <View style={styles.emptyIconCircle}>
-          <Ionicons name="shirt-outline" size={56} color={colors.textSecondary} />
+          <Ionicons name="shirt-outline" size={44} color="#786F66" />
         </View>
         <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>
           {selectedCategoryKey === 'all'
@@ -516,12 +333,12 @@ export default function ClosetScreen() {
         <TouchableOpacity
           style={[styles.emptyButton, { flexDirection }]}
           onPress={() => router.push('/add-item')}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
           <Ionicons
             name="add-outline"
-            size={20}
-            color="#FFFFFF"
+            size={18}
+            color="#FAF6EE"
             style={isRTL ? styles.buttonIconRTL : styles.buttonIconLTR}
           />
           <Text style={styles.emptyButtonText}>{t.closet.emptyAddBtn}</Text>
@@ -532,49 +349,25 @@ export default function ClosetScreen() {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-        {/* Top Header */}
-        <View style={[styles.header, { flexDirection }]}>
-          <View>
-            <Text style={[styles.headerTitle, { textAlign }]}>{t.closet.title}</Text>
-            <Text style={[styles.headerSubtitle, { textAlign }]}>
-              {items.length} {t.closet.itemsCount}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.headerAddButton}
-            onPress={() => router.push('/add-item')}
-            activeOpacity={0.8}
-            accessibilityLabel={t.addItem.title}
-          >
-            <Ionicons name="add" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Status Segmented Control Tabs */}
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+        {/* 1. Streamlined Status Tabs with Built-in Counts */}
         <View style={styles.statusSegmentWrapper}>
           <View style={[styles.statusSegmentContainer, { flexDirection }]}>
             <TouchableOpacity
               style={[
-                styles.statusSegmentTab,
-                selectedStatusTab === 'all' && styles.statusSegmentTabActive,
+                styles.statusTab,
+                selectedStatusTab === 'all' && styles.statusTabActive,
               ]}
               onPress={() => {
                 triggerHaptic();
                 setSelectedStatusTab('all');
               }}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Ionicons
-                name="grid-outline"
-                size={13}
-                color={selectedStatusTab === 'all' ? colors.primary : colors.textSecondary}
-                style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
-              />
               <Text
                 style={[
-                  styles.statusSegmentText,
-                  selectedStatusTab === 'all' && styles.statusSegmentTextActive,
+                  styles.statusTabText,
+                  selectedStatusTab === 'all' && styles.statusTabTextActive,
                 ]}
                 numberOfLines={1}
               >
@@ -584,25 +377,19 @@ export default function ClosetScreen() {
 
             <TouchableOpacity
               style={[
-                styles.statusSegmentTab,
-                selectedStatusTab === 'in_wardrobe' && styles.statusSegmentTabActive,
+                styles.statusTab,
+                selectedStatusTab === 'in_wardrobe' && styles.statusTabActive,
               ]}
               onPress={() => {
                 triggerHaptic();
                 setSelectedStatusTab('in_wardrobe');
               }}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={13}
-                color={selectedStatusTab === 'in_wardrobe' ? colors.success : colors.textSecondary}
-                style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
-              />
               <Text
                 style={[
-                  styles.statusSegmentText,
-                  selectedStatusTab === 'in_wardrobe' && styles.statusSegmentTextActive,
+                  styles.statusTabText,
+                  selectedStatusTab === 'in_wardrobe' && styles.statusTabTextActive,
                 ]}
                 numberOfLines={1}
               >
@@ -612,25 +399,19 @@ export default function ClosetScreen() {
 
             <TouchableOpacity
               style={[
-                styles.statusSegmentTab,
-                selectedStatusTab === 'in_laundry' && styles.statusSegmentTabActiveLaundry,
+                styles.statusTab,
+                selectedStatusTab === 'in_laundry' && styles.statusTabActive,
               ]}
               onPress={() => {
                 triggerHaptic();
                 setSelectedStatusTab('in_laundry');
               }}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
             >
-              <Ionicons
-                name="water-outline"
-                size={13}
-                color={selectedStatusTab === 'in_laundry' ? colors.warning : colors.textSecondary}
-                style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
-              />
               <Text
                 style={[
-                  styles.statusSegmentText,
-                  selectedStatusTab === 'in_laundry' && styles.statusSegmentTextActiveLaundry,
+                  styles.statusTabText,
+                  selectedStatusTab === 'in_laundry' && styles.statusTabTextActive,
                 ]}
                 numberOfLines={1}
               >
@@ -640,12 +421,19 @@ export default function ClosetScreen() {
           </View>
         </View>
 
-        {/* Category Horizontal Filter Bar */}
+        {/* 3. Category Horizontal Scroll Filter Bar */}
         <View style={styles.filterSection}>
           <ScrollView
+            ref={categoryScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={[styles.filterScrollContent, { flexDirection }]}
+            onContentSizeChange={() => {
+              if (isRTL && !hasInitialScrolled.current) {
+                categoryScrollRef.current?.scrollToEnd({ animated: false });
+                hasInitialScrolled.current = true;
+              }
+            }}
           >
             {CATEGORY_KEYS.map((catKey) => {
               const isSelected = selectedCategoryKey === catKey;
@@ -661,7 +449,7 @@ export default function ClosetScreen() {
                     triggerHaptic();
                     setSelectedCategoryKey(catKey);
                   }}
-                  activeOpacity={0.7}
+                  activeOpacity={0.75}
                 >
                   <Text
                     style={[
@@ -693,12 +481,13 @@ export default function ClosetScreen() {
         {/* Loading Spinner or Grid Content */}
         {isLoading && items.length === 0 ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={colors.primary} />
+            <ActivityIndicator size="large" color="#9E5A38" />
             <Text style={styles.loadingText}>{t.common.loading}</Text>
           </View>
         ) : (
           <FlatList
             data={filteredItems}
+            extraData={[items, selectedStatusTab, selectedCategoryKey]}
             keyExtractor={(item) => item.id}
             renderItem={renderClothingCard}
             numColumns={2}
@@ -710,22 +499,20 @@ export default function ClosetScreen() {
               <RefreshControl
                 refreshing={isRefreshing}
                 onRefresh={() => loadItems(true)}
-                tintColor={colors.primary}
-                colors={[colors.primary]}
+                tintColor="#9E5A38"
+                colors={['#9E5A38']}
               />
             }
           />
         )}
 
-        {/* Item Detail Modal with Manual Override & Details */}
+        {/* Item Detail Modal (for detail view, status toggle, delete, wear logging, NFC) */}
         <ItemDetailModal
           visible={!!selectedDetailItem}
           item={selectedDetailItem}
           onClose={() => setSelectedDetailItem(null)}
           onStatusUpdated={handleDetailStatusUpdated}
           onItemDeleted={handleDetailItemDeleted}
-          onLogWear={handleLogItemWear}
-          isLoggedWear={selectedDetailItem ? loggedWearIds.has(selectedDetailItem.id) : false}
         />
       </SafeAreaView>
     </View>
@@ -735,90 +522,56 @@ export default function ClosetScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#FAF6EE',
   },
   safeArea: {
     flex: 1,
   },
-  header: {
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  headerTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  headerAddButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
-  },
+
+  // Status Segment Tabs
   statusSegmentWrapper: {
     paddingHorizontal: 16,
-    marginBottom: 10,
+    paddingTop: 20,
+    marginBottom: 14,
   },
   statusSegmentContainer: {
-    backgroundColor: 'rgba(0, 0, 0, 0.04)',
-    borderRadius: 12,
+    backgroundColor: '#F7F1E7',
+    borderRadius: 14,
     padding: 3,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
     gap: 4,
   },
-  statusSegmentTab: {
+  statusTab: {
     flex: 1,
     paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 9,
-    flexDirection: 'row',
+    borderRadius: 11,
   },
-  statusSegmentTabActive: {
+  statusTabActive: {
     backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 2,
   },
-  statusSegmentTabActiveLaundry: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  statusSegmentText: {
-    fontSize: 12,
+  statusTabText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12.5,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#786F66',
   },
-  statusSegmentTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
+  statusTabTextActive: {
+    fontFamily: 'Assistant_800ExtraBold',
+    fontWeight: '800',
+    color: '#9E5A38',
   },
-  statusSegmentTextActiveLaundry: {
-    color: colors.warning,
-    fontWeight: '700',
-  },
+
+  // 3. Category Filter Chips
   filterSection: {
     marginBottom: 12,
   },
@@ -828,28 +581,33 @@ const styles = StyleSheet.create({
   },
   filterPill: {
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 18,
+    paddingVertical: 6,
+    borderRadius: 16,
     borderWidth: 1,
   },
   filterPillActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: '#9E5A38',
+    borderColor: '#9E5A38',
   },
   filterPillInactive: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#EDE6DA',
   },
   filterPillText: {
+    fontFamily: 'Assistant_600SemiBold',
     fontSize: 12.5,
     fontWeight: '600',
   },
   filterPillTextActive: {
-    color: '#FFFFFF',
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
+    fontWeight: '700',
   },
   filterPillTextInactive: {
-    color: colors.textSecondary,
+    color: '#786F66',
   },
+
+  // 4. Garment Grid & Minimalist Catalog Card
   listContent: {
     paddingHorizontal: 16,
     paddingBottom: 40,
@@ -857,202 +615,100 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   card: {
     width: '48%',
-    backgroundColor: colors.card,
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 2,
   },
   cardLaundry: {
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-    backgroundColor: '#FAFAFA',
+    borderColor: '#E8D5C4',
+    backgroundColor: '#FAF7F2',
   },
   imageWrapper: {
-    height: 140,
-    backgroundColor: '#F8FAFC',
+    height: 150,
+    backgroundColor: '#FAF6EE',
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 10,
   },
   imageWrapperLaundry: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F5EFE6',
+    opacity: 0.45,
   },
   itemImage: {
     width: '100%',
     height: '100%',
   },
   itemImageLaundry: {
-    opacity: 0.55,
+    opacity: 0.8,
   },
   laundryOverlayBadge: {
     position: 'absolute',
     top: 8,
-    left: 8,
-    backgroundColor: colors.warning,
+    backgroundColor: '#FBF2E9',
+    borderWidth: 1,
+    borderColor: '#E8D5C4',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.05,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 1,
     zIndex: 2,
+  },
+  laundryBadgeLTR: {
+    left: 8,
+  },
+  laundryBadgeRTL: {
+    right: 8,
   },
   laundryOverlayBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
+    fontFamily: 'Assistant_700Bold',
+    color: '#9E5A38',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  cardInfoRow: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    gap: 6,
   },
   colorDot: {
-    position: 'absolute',
-    bottom: 8,
-    left: 8,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  deleteButton: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 1,
-    zIndex: 2,
-  },
-  cardContent: {
-    padding: 10,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   itemName: {
-    fontSize: 13,
+    flex: 1,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13.5,
     fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 6,
+    color: '#1E1610',
   },
   itemNameLaundry: {
-    color: '#64748B',
+    color: '#786F66',
   },
-  badgeRow: {
-    flexWrap: 'wrap',
-    gap: 4,
-    marginBottom: 8,
-  },
-  categoryBadge: {
-    backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  categoryBadgeLaundry: {
-    backgroundColor: 'rgba(100, 116, 139, 0.08)',
-  },
-  categoryBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  categoryBadgeTextLaundry: {
-    color: '#64748B',
-  },
-  cardActionsRow: {
-    gap: 4,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    marginTop: 2,
-  },
-  statusToggle: {
-    flex: 1,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 0,
-    paddingHorizontal: 3,
-    borderRadius: 8,
-  },
-  statusInCloset: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-  },
-  statusLaundry: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-  },
-  statusIconLTR: {
-    marginRight: 2,
-  },
-  statusIconRTL: {
-    marginLeft: 2,
-  },
-  statusToggleText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  statusTextInCloset: {
-    color: colors.success,
-  },
-  statusTextLaundry: {
-    color: colors.warning,
-  },
-  wearTodayButton: {
-    flex: 1,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 0,
-    paddingHorizontal: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.3)',
-    backgroundColor: 'rgba(124, 62, 237, 0.05)',
-  },
-  wearTodayButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  wearTodayButtonDisabled: {
-    borderColor: 'rgba(100, 116, 139, 0.2)',
-    backgroundColor: 'rgba(100, 116, 139, 0.05)',
-    opacity: 0.5,
-  },
-  wearTodayButtonText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: colors.primary,
-    textAlign: 'center',
-  },
-  wearTodayButtonTextActive: {
-    color: '#FFFFFF',
-  },
-  wearTodayButtonTextDisabled: {
-    color: '#94A3B8',
-  },
+
+  // 5. Empty State & Errors
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1060,40 +716,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   emptyIconCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: 'rgba(100, 116, 139, 0.08)',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#F7F1E7',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
   emptyTitle: {
+    fontFamily: 'Assistant_800ExtraBold',
     fontSize: 18,
     fontWeight: '800',
-    color: colors.textPrimary,
+    color: '#1E1610',
     marginBottom: 6,
   },
   emptySubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginBottom: 24,
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 13.5,
+    color: '#786F66',
+    marginBottom: 20,
     lineHeight: 18,
   },
   emptyButton: {
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 12,
+    backgroundColor: '#9E5A38',
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+    borderRadius: 14,
     alignItems: 'center',
-    shadowColor: colors.primary,
+    shadowColor: '#9E5A38',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 3,
   },
   emptyButtonText: {
-    color: '#FFFFFF',
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1117,9 +778,9 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
+    fontFamily: 'Assistant_500Medium',
     fontSize: 12,
     color: colors.danger,
-    fontWeight: '500',
   },
   retryButton: {
     paddingHorizontal: 10,
@@ -1128,9 +789,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   retryButtonText: {
+    fontFamily: 'Assistant_700Bold',
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
   },
   loadingContainer: {
     flex: 1,
@@ -1140,8 +801,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
+    fontFamily: 'Assistant_500Medium',
     fontSize: 14,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    color: '#786F66',
   },
 });

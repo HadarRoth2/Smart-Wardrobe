@@ -30,13 +30,16 @@ engine = create_async_engine(
     echo=False,
     connect_args={
         "ssl": ssl_context,
-        "timeout": 30,
-        "command_timeout": 30,
+        "timeout": 10,
+        "command_timeout": 10,
         "statement_cache_size": 0,
         "prepared_statement_cache_size": 0,
     },
+    pool_size=10,
+    max_overflow=20,
+    pool_timeout=10,
     pool_pre_ping=True,
-    pool_recycle=300,
+    pool_recycle=1800,
 )
 
 # Create an async session class for database transactions

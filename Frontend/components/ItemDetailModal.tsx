@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -13,9 +13,9 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 
-import { colors } from '@/constants/colors';
 import { ClothingItem, updateClothingStatus, deleteClothingItem } from '@/services/clothesApi';
 import { logSingleItemWear } from '@/services/personalizationApi';
 import { useLanguage } from '@/context/LanguageContext';
@@ -43,7 +43,6 @@ export function ItemDetailModal({
 }: ItemDetailModalProps) {
   const { t, isRTL, textAlign, flexDirection } = useLanguage();
 
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isLoggingWear, setIsLoggingWear] = useState<boolean>(false);
   const [isNfcModalVisible, setIsNfcModalVisible] = useState<boolean>(false);
@@ -51,7 +50,7 @@ export function ItemDetailModal({
 
   if (!item) return null;
 
-  const isLaundry = item.is_in_closet === false || item.status === 'in_laundry';
+  const isLaundry = item.status === 'in_laundry' || item.is_in_closet === false;
 
   const handleNfcPairSuccess = (updatedItem: ClothingItem) => {
     if (onStatusUpdated) {
@@ -74,48 +73,11 @@ export function ItemDetailModal({
   };
 
   /**
-   * Handle Manual Status Toggle (In Wardrobe <-> In Laundry)
+   * Handle Manual Status Toggle (In Wardrobe <-> In Laundry) - 0ms Instant Optimistic Switch
    */
   const handleToggleStatus = () => {
-    if (isUpdatingStatus) return;
-
-    if (!isLaundry) {
-      // Prompt user whether to log a wear event as well
-      if (Platform.OS === 'web') {
-        const didWear = window.confirm(
-          `${t.modals.clothingPreview.laundryPromptTitle}\n\n${t.modals.clothingPreview.laundryPromptDesc}\n\nOK = ${t.modals.clothingPreview.wornAndLaundry}\nCancel = ${t.modals.clothingPreview.laundryOnly}`
-        );
-        executeStatusChange('in_laundry', didWear);
-      } else {
-        Alert.alert(
-          t.modals.clothingPreview.laundryPromptTitle,
-          t.modals.clothingPreview.laundryPromptDesc,
-          [
-            {
-              text: t.common.cancel,
-              style: 'cancel',
-            },
-            {
-              text: t.modals.clothingPreview.laundryOnly,
-              onPress: () => executeStatusChange('in_laundry', false),
-            },
-            {
-              text: t.modals.clothingPreview.wornAndLaundry,
-              style: 'default',
-              onPress: () => executeStatusChange('in_laundry', true),
-            },
-          ]
-        );
-      }
-    } else {
-      // Returning to wardrobe
-      executeStatusChange('in_wardrobe', false);
-    }
-  };
-
-  const executeStatusChange = async (newStatus: 'in_wardrobe' | 'in_laundry', logWear: boolean) => {
+    const newStatus = isLaundry ? 'in_wardrobe' : 'in_laundry';
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setIsUpdatingStatus(true);
 
     const updatedItemOptimistic: ClothingItem = {
       ...item,
@@ -123,33 +85,31 @@ export function ItemDetailModal({
       is_in_closet: newStatus === 'in_wardrobe',
     };
 
-    // Optimistic callback to update parent state immediately
+    // 1. Immediately notify parent (updates closet list and selected item in 0ms)
     if (onStatusUpdated) {
       onStatusUpdated(updatedItemOptimistic);
     }
 
-    try {
-      const serverUpdated = await updateClothingStatus(item.id, newStatus, logWear);
-      if (onStatusUpdated) {
-        onStatusUpdated(serverUpdated);
-      }
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-
-      const successMsg =
-        newStatus === 'in_laundry'
-          ? t.modals.clothingPreview.movedToLaundrySuccess
-          : t.modals.clothingPreview.returnedToWardrobeSuccess;
-      showToast(successMsg);
-    } catch (err: unknown) {
-      // Revert parent state on error
-      if (onStatusUpdated) {
-        onStatusUpdated(item);
-      }
-      const msg = err instanceof Error ? err.message : t.common.error;
-      Alert.alert(t.common.error, msg);
-    } finally {
-      setIsUpdatingStatus(false);
-    }
+    // 2. Send update to server in background
+    updateClothingStatus(item.id, newStatus, false)
+      .then((serverUpdated) => {
+        if (onStatusUpdated) {
+          onStatusUpdated(serverUpdated);
+        }
+        const successMsg =
+          newStatus === 'in_laundry'
+            ? t.modals.clothingPreview.movedToLaundrySuccess
+            : t.modals.clothingPreview.returnedToWardrobeSuccess;
+        showToast(successMsg);
+      })
+      .catch((err) => {
+        // Revert on error
+        if (onStatusUpdated) {
+          onStatusUpdated(item);
+        }
+        const msg = err instanceof Error ? err.message : t.common.error;
+        Alert.alert(t.common.error, msg);
+      });
   };
 
   /**
@@ -176,7 +136,7 @@ export function ItemDetailModal({
   };
 
   /**
-   * Delete item
+   * Delete item with confirmation
    */
   const handleDelete = () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
@@ -211,6 +171,9 @@ export function ItemDetailModal({
     );
   };
 
+  // Clean tags without '#' prefix
+  const cleanTags = (item.style_tags || []).map((tag) => tag.replace(/^#+/, '').trim()).filter(Boolean);
+
   return (
     <Modal
       visible={visible}
@@ -219,274 +182,276 @@ export function ItemDetailModal({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.container}>
-        {/* Header Bar */}
-        <View style={[styles.headerBar, { flexDirection }]}>
-          <TouchableOpacity
-            style={styles.closeButton}
-            onPress={onClose}
-            activeOpacity={0.7}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="close" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { textAlign }]}>{t.modals.clothingPreview.title}</Text>
-          <View style={styles.headerSpacer} />
-        </View>
-
-        {/* Scrollable Content */}
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Main Image Container with Badges */}
-          <View style={[styles.imageCard, isLaundry && styles.imageCardLaundry]}>
+          {/* 1. Full-Width Editorial Hero Image Showcase */}
+          <View style={[styles.heroCard, isLaundry && styles.heroCardLaundry]}>
             <Image
               source={{ uri: item.image_url }}
-              style={[styles.garmentImage, isLaundry && styles.garmentImageLaundry]}
+              style={[styles.heroImage, isLaundry && styles.heroImageLaundry]}
               contentFit="contain"
               transition={200}
             />
 
-            {/* Status Overlay Badge */}
-            <View
-              style={[
-                styles.statusFloatingBadge,
-                { flexDirection },
-                isLaundry ? styles.statusFloatingBadgeLaundry : styles.statusFloatingBadgeWardrobe,
-              ]}
+            {/* Minimalist Floating Close Button */}
+            <TouchableOpacity
+              style={[styles.floatingCloseBtn, isRTL ? styles.closeBtnLeft : styles.closeBtnRight]}
+              onPress={onClose}
+              activeOpacity={0.75}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Ionicons
-                name={isLaundry ? 'water' : 'checkmark-circle'}
-                size={13}
-                color="#FFFFFF"
-                style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
-              />
-              <Text style={styles.statusFloatingBadgeText}>
-                {isLaundry
-                  ? t.closet.itemCard.laundryBadge
-                  : t.closet.itemCard.inClosetBadge}
-              </Text>
-            </View>
+              <Ionicons name="close" size={20} color="#1E1610" />
+            </TouchableOpacity>
 
-            {/* NFC Tag Indicator Pill (Clickable) */}
-            {item.nfc_uid ? (
-              <TouchableOpacity
-                style={[styles.nfcFloatingBadge, { flexDirection }]}
-                onPress={() => {
-                  triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-                  setIsNfcModalVisible(true);
-                }}
-                activeOpacity={0.75}
+            {/* Floating Status Badge (Shown only if in laundry) */}
+            {isLaundry && (
+              <View
+                style={[
+                  styles.floatingStatusBadge,
+                  isRTL ? styles.statusBadgeRight : styles.statusBadgeLeft,
+                  { flexDirection },
+                ]}
               >
                 <Ionicons
-                  name="radio"
+                  name="water"
                   size={12}
-                  color={colors.primary}
-                  style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                  color="#9E5A38"
                 />
-                <Text style={styles.nfcFloatingBadgeText}>
-                  {item.nfc_uid}
+                <Text style={styles.floatingStatusText}>
+                  {t.closet.itemCard.laundryBadge}
                 </Text>
-              </TouchableOpacity>
-            ) : null}
+              </View>
+            )}
           </View>
 
-          {/* Garment Details Card */}
-          <View style={styles.detailsCard}>
-            <Text style={[styles.garmentName, { textAlign }]}>{item.name}</Text>
+          {/* 2. Item Typography & Editorial Attributes */}
+          <View style={styles.contentSection}>
+            <Text style={styles.itemTitle}>{item.name}</Text>
 
-            {/* Metadata Pills Row */}
-            <View style={[styles.pillsRow, { flexDirection }]}>
+            {/* Inline Attribute Chips & Color Swatch (Centered & RTL Aware) */}
+            <View style={[styles.attributesRow, { flexDirection }]}>
               {/* Category Pill */}
-              <View style={styles.categoryPill}>
+              <View style={[styles.categoryPill, { flexDirection }]}>
                 <Ionicons
                   name="pricetag-outline"
                   size={13}
-                  color={colors.primary}
-                  style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                  color="#9E5A38"
                 />
                 <Text style={styles.categoryPillText}>
                   {getLocalizedCategory(item.category, t)}
                 </Text>
               </View>
 
-              {/* Season Pill */}
+              {/* Season Chip */}
               {item.season ? (
-                <View style={styles.seasonPill}>
+                <View style={[styles.seasonPill, { flexDirection }]}>
                   <Ionicons
                     name="calendar-outline"
                     size={13}
-                    color="#64748B"
-                    style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                    color="#786F66"
                   />
                   <Text style={styles.seasonPillText}>{item.season}</Text>
                 </View>
               ) : null}
 
-              {/* Color Swatch Pill */}
+              {/* Color Dot Swatch (Clean swatch without raw hex code string) */}
               {item.color_hex ? (
-                <View style={[styles.colorPill, { flexDirection }]}>
+                <View style={[styles.colorSwatchPill, { flexDirection }]}>
                   <View
                     style={[
                       styles.colorDot,
                       { backgroundColor: item.color_hex },
                     ]}
                   />
-                  <Text style={styles.colorPillText}>{item.color_hex.toUpperCase()}</Text>
+                  <Text style={styles.colorSwatchText}>
+                    {isRTL ? 'צבע' : 'Color'}
+                  </Text>
                 </View>
               ) : null}
             </View>
 
-            {/* Style Tags Section */}
-            {item.style_tags && item.style_tags.length > 0 ? (
+            {/* 3. Style Tags: Single Horizontal Scrollable Row */}
+            {cleanTags.length > 0 && (
               <View style={styles.tagsSection}>
-                <Text style={[styles.sectionTitle, { textAlign }]}>
+                <Text style={[styles.sectionLabel, { textAlign }]}>
                   {t.modals.clothingPreview.styleTags}
                 </Text>
-                <View style={[styles.tagsWrapper, { flexDirection }]}>
-                  {item.style_tags.map((tag, idx) => (
-                    <View key={idx} style={styles.tagPill}>
-                      <Text style={styles.tagPillText}>#{tag}</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={[styles.tagsScrollContent, { flexDirection }]}
+                >
+                  {cleanTags.map((tag, idx) => (
+                    <View key={idx} style={styles.tagMicroPill}>
+                      <Text style={styles.tagMicroPillText}>{tag}</Text>
                     </View>
                   ))}
-                </View>
+                </ScrollView>
               </View>
-            ) : null}
+            )}
 
-            {/* NFC Status Section with Interactive Pairing Trigger */}
+            {/* 4. Compact Modern NFC Hardware Card */}
             <View style={styles.nfcSection}>
-              <View style={[styles.nfcHeaderRow, { flexDirection }]}>
-                <Text style={[styles.sectionTitle, { textAlign }]}>
-                  {t.modals.clothingPreview.nfcTag}
-                </Text>
+              {item.nfc_uid ? (
+                // Paired Smart Tag Card
+                <View style={[styles.nfcPairedCard, { flexDirection }]}>
+                  <View style={[styles.nfcLeftGroup, { flexDirection }]}>
+                    <View style={styles.nfcSuccessIconBadge}>
+                      <Ionicons name="hardware-chip" size={16} color="#4A6B53" />
+                    </View>
+                    <View style={styles.nfcTextGroup}>
+                      <Text style={[styles.nfcPairedTitle, { textAlign }]}>
+                        {isRTL ? 'מחובר לתגית חכמה' : 'Connected to Smart Tag'}
+                      </Text>
+                      <Text style={[styles.nfcPairedSubtitle, { textAlign }]}>
+                        UID: {item.nfc_uid}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[styles.nfcEditButton, { flexDirection }]}
+                    onPress={() => {
+                      triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+                      setIsNfcModalVisible(true);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.nfcEditText}>
+                      {isRTL ? 'ערוך' : 'Edit'}
+                    </Text>
+                    <Ionicons
+                      name={isRTL ? 'chevron-back' : 'chevron-forward'}
+                      size={14}
+                      color="#9E5A38"
+                    />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                // Unpaired Prompt Card (Dashed Outline)
                 <TouchableOpacity
-                  style={[styles.pairTagChip, { flexDirection }]}
+                  style={[styles.nfcUnpairedCard, { flexDirection }]}
                   onPress={() => {
                     triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
                     setIsNfcModalVisible(true);
                   }}
-                  activeOpacity={0.7}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.nfcLeftGroup, { flexDirection }]}>
+                    <View style={styles.nfcPromptIconBadge}>
+                      <Ionicons name="radio-outline" size={17} color="#9E5A38" />
+                    </View>
+                    <View style={styles.nfcTextGroup}>
+                      <Text style={[styles.nfcPromptTitle, { textAlign }]}>
+                        {isRTL ? 'הצמד תגית NFC מהארון' : 'Pair NFC Smart Tag'}
+                      </Text>
+                      <Text style={[styles.nfcPromptSubtitle, { textAlign }]}>
+                        {isRTL ? 'לזיהוי חומרה אוטומטי' : 'For automated wardrobe scanning'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons
+                    name={isRTL ? 'chevron-back' : 'chevron-forward'}
+                    size={16}
+                    color="#786F66"
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* 5. Streamlined Actions Section */}
+            <View style={styles.actionsSection}>
+              {/* Primary Dynamic Status Action Button (0ms Instant Switch) */}
+              <TouchableOpacity
+                onPress={handleToggleStatus}
+                activeOpacity={0.88}
+                style={styles.primaryActionButtonWrapper}
+              >
+                <LinearGradient
+                  colors={
+                    isLaundry
+                      ? ['#4A6B53', '#35533E'] // Return to closet clean (Sage Green)
+                      : ['#9E5A38', '#7D4123'] // Move to laundry (Warm Cinnamon)
+                  }
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.primaryGradientButton, { flexDirection }]}
                 >
                   <Ionicons
-                    name={item.nfc_uid ? 'create-outline' : 'radio-outline'}
-                    size={13}
-                    color={colors.primary}
-                    style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                    name={isLaundry ? 'checkmark-circle' : 'water'}
+                    size={18}
+                    color="#FAF6EE"
                   />
-                  <Text style={styles.pairTagChipText}>
-                    {item.nfc_uid
-                      ? t.modals.nfcPairing.replaceTagButton
-                      : t.modals.nfcPairing.pairTagButton}
+                  <Text style={styles.primaryButtonText}>
+                    {isLaundry
+                      ? t.modals.clothingPreview.markAsClean
+                      : t.modals.clothingPreview.moveToLaundry}
                   </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Secondary Compact Actions (Wore Today + Subtle Delete Icon) */}
+              <View style={[styles.secondaryActionsRow, { flexDirection }]}>
+                {/* Wore Today Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.woreSecondaryBtn,
+                    { flexDirection },
+                    isLoggedWear && styles.woreSecondaryBtnActive,
+                    isLaundry && styles.woreSecondaryBtnDisabled,
+                  ]}
+                  onPress={handleLogWear}
+                  disabled={isLoggingWear || isLoggedWear || isLaundry}
+                  activeOpacity={0.8}
+                >
+                  {isLoggingWear ? (
+                    <ActivityIndicator size="small" color="#9E5A38" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name={isLoggedWear ? 'checkmark-circle' : 'shirt-outline'}
+                        size={16}
+                        color={
+                          isLoggedWear
+                            ? '#FFFFFF'
+                            : isLaundry
+                            ? '#A8A29E'
+                            : '#9E5A38'
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.woreSecondaryBtnText,
+                          isLoggedWear && styles.woreSecondaryBtnTextActive,
+                          isLaundry && styles.woreSecondaryBtnTextDisabled,
+                        ]}
+                      >
+                        {isLoggedWear
+                          ? t.closet.itemCard.woreToday
+                          : t.closet.itemCard.markWorn}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                {/* Subtle Delete Icon Button */}
+                <TouchableOpacity
+                  style={styles.deleteSubtleBtn}
+                  onPress={handleDelete}
+                  disabled={isDeleting}
+                  activeOpacity={0.75}
+                  accessibilityLabel={t.modals.clothingPreview.deleteItem}
+                >
+                  {isDeleting ? (
+                    <ActivityIndicator size="small" color="#DC2626" />
+                  ) : (
+                    <Ionicons name="trash-outline" size={19} color="#DC2626" />
+                  )}
                 </TouchableOpacity>
               </View>
-
-              <View style={[styles.nfcStatusRow, { flexDirection }]}>
-                <Ionicons
-                  name={item.nfc_uid ? 'hardware-chip' : 'hardware-chip-outline'}
-                  size={18}
-                  color={item.nfc_uid ? colors.success : colors.textSecondary}
-                />
-                <Text style={[styles.nfcStatusText, { textAlign }]}>
-                  {item.nfc_uid
-                    ? `${t.modals.clothingPreview.paired} (${item.nfc_uid})`
-                    : t.modals.clothingPreview.notPaired}
-                </Text>
-              </View>
             </View>
-          </View>
-
-          {/* Primary Action Buttons */}
-          <View style={styles.actionsSection}>
-            {/* Quick Status Manual Toggle Button */}
-            <TouchableOpacity
-              style={[
-                styles.statusToggleButton,
-                { flexDirection },
-                isLaundry
-                  ? styles.statusToggleButtonReturn
-                  : styles.statusToggleButtonLaundry,
-                isUpdatingStatus && styles.buttonDisabled,
-              ]}
-              onPress={handleToggleStatus}
-              disabled={isUpdatingStatus}
-              activeOpacity={0.8}
-            >
-              {isUpdatingStatus ? (
-                <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
-              ) : (
-                <Ionicons
-                  name={isLaundry ? 'sparkles' : 'water'}
-                  size={18}
-                  color="#FFFFFF"
-                  style={styles.buttonIcon}
-                />
-              )}
-              <Text style={styles.statusToggleButtonText}>
-                {isLaundry
-                  ? t.modals.clothingPreview.markAsClean
-                  : t.modals.clothingPreview.moveToLaundry}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Wear Today Action Button */}
-            <TouchableOpacity
-              style={[
-                styles.wearButton,
-                { flexDirection },
-                isLoggedWear && styles.wearButtonActive,
-                isLaundry && styles.wearButtonDisabled,
-              ]}
-              onPress={handleLogWear}
-              disabled={isLoggingWear || isLoggedWear || isLaundry}
-              activeOpacity={0.8}
-            >
-              {isLoggingWear ? (
-                <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
-              ) : (
-                <Ionicons
-                  name={isLoggedWear ? 'checkmark-circle' : 'shirt-outline'}
-                  size={18}
-                  color={isLoggedWear ? '#FFFFFF' : isLaundry ? '#94A3B8' : colors.primary}
-                  style={styles.buttonIcon}
-                />
-              )}
-              <Text
-                style={[
-                  styles.wearButtonText,
-                  isLoggedWear && styles.wearButtonTextActive,
-                  isLaundry && styles.wearButtonTextDisabled,
-                ]}
-              >
-                {isLoggedWear ? t.closet.itemCard.woreToday : t.closet.itemCard.markWorn}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Delete Garment Button */}
-            <TouchableOpacity
-              style={[
-                styles.deleteButton,
-                { flexDirection },
-                isDeleting && styles.buttonDisabled,
-              ]}
-              onPress={handleDelete}
-              disabled={isDeleting}
-              activeOpacity={0.7}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color={colors.danger} style={styles.buttonIcon} />
-              ) : (
-                <Ionicons
-                  name="trash-outline"
-                  size={18}
-                  color={colors.danger}
-                  style={styles.buttonIcon}
-                />
-              )}
-              <Text style={styles.deleteButtonText}>
-                {t.modals.clothingPreview.deleteItem}
-              </Text>
-            </TouchableOpacity>
           </View>
         </ScrollView>
 
@@ -512,174 +477,152 @@ export function ItemDetailModal({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  headerBar: {
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: '#FFFFFF',
-  },
-  closeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerSpacer: {
-    width: 36,
+    backgroundColor: '#FAF6EE',
   },
   scrollContent: {
-    padding: 20,
     paddingBottom: 40,
   },
-  imageCard: {
-    height: 280,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    justifyContent: 'center',
+
+  // 1. Hero Image Showcase
+  heroCard: {
+    width: '100%',
+    height: 310,
+    backgroundColor: '#FAF6EE',
     alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
+    justifyContent: 'center',
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EDE6DA',
   },
-  imageCardLaundry: {
-    backgroundColor: '#F8FAFC',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
+  heroCardLaundry: {
+    backgroundColor: '#F5EFE6',
+    opacity: 0.55,
   },
-  garmentImage: {
-    width: '90%',
-    height: '90%',
+  heroImage: {
+    width: '85%',
+    height: '85%',
   },
-  garmentImageLaundry: {
-    opacity: 0.6,
+  heroImageLaundry: {
+    opacity: 0.9,
   },
-  statusFloatingBadge: {
+  floatingCloseBtn: {
     position: 'absolute',
     top: 14,
-    left: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 3,
+    zIndex: 10,
+  },
+  closeBtnLeft: {
+    left: 16,
+  },
+  closeBtnRight: {
+    right: 16,
+  },
+  floatingStatusBadge: {
+    position: 'absolute',
+    top: 14,
+    backgroundColor: '#FBF2E9',
+    borderWidth: 1,
+    borderColor: '#E8D5C4',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
     alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 3,
-    zIndex: 3,
-  },
-  statusFloatingBadgeLaundry: {
-    backgroundColor: colors.warning,
-  },
-  statusFloatingBadgeWardrobe: {
-    backgroundColor: colors.success,
-  },
-  statusFloatingBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  nfcFloatingBadge: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
+    gap: 5,
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
     elevation: 2,
-    zIndex: 3,
+    zIndex: 10,
   },
-  nfcFloatingBadgeText: {
-    color: colors.primary,
-    fontSize: 10.5,
+  statusBadgeLeft: {
+    left: 16,
+  },
+  statusBadgeRight: {
+    right: 16,
+  },
+  floatingStatusText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12,
+    color: '#9E5A38',
     fontWeight: '700',
   },
-  detailsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
+
+  // 2. Content & Editorial Attributes
+  contentSection: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
   },
-  garmentName: {
-    fontSize: 20,
+  itemTitle: {
+    fontFamily: 'Assistant_800ExtraBold',
+    fontSize: 23,
+    lineHeight: 29,
     fontWeight: '800',
-    color: colors.textPrimary,
-    marginBottom: 12,
+    color: '#1E1610',
+    letterSpacing: -0.3,
+    textAlign: 'center',
+    alignSelf: 'center',
+    marginBottom: 10,
   },
-  pillsRow: {
+  attributesRow: {
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
   },
   categoryPill: {
-    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    backgroundColor: '#F7EFE4',
+    borderWidth: 1,
+    borderColor: '#E5DACB',
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    gap: 6,
   },
   categoryPillText: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 12.5,
     fontWeight: '700',
-    color: colors.primary,
+    color: '#9E5A38',
   },
   seasonPill: {
-    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    gap: 6,
   },
   seasonPillText: {
+    fontFamily: 'Assistant_600SemiBold',
     fontSize: 12.5,
     fontWeight: '600',
-    color: '#475569',
+    color: '#786F66',
   },
-  colorPill: {
+  colorSwatchPill: {
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#EDE6DA',
     paddingVertical: 5,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     gap: 6,
   },
   colorDot: {
@@ -687,164 +630,234 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.1)',
+    borderColor: '#DDCFBC',
   },
-  colorPillText: {
+  colorSwatchText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12,
+    color: '#786F66',
+  },
+
+  // 3. Style Micro Tags - Horizontal Scroll Row
+  tagsSection: {
+    marginBottom: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#EDE6DA',
+  },
+  sectionLabel: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#334155',
-  },
-  tagsSection: {
-    marginTop: 6,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#94A3B8',
+    color: '#8C8378',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
   },
-  tagsWrapper: {
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tagPill: {
-    backgroundColor: '#F1F5F9',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  tagPillText: {
-    fontSize: 12,
-    color: '#475569',
-    fontWeight: '600',
-  },
-  nfcSection: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  nfcHeaderRow: {
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  pairTagChip: {
-    backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.2)',
-    alignItems: 'center',
-  },
-  pairTagChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  nfcStatusRow: {
-    alignItems: 'center',
+  tagsScrollContent: {
     gap: 8,
+    paddingRight: 10,
   },
-  nfcStatusText: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: '600',
-  },
-  actionsSection: {
-    gap: 12,
-  },
-  statusToggleButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  statusToggleButtonLaundry: {
-    backgroundColor: colors.warning,
-    shadowColor: colors.warning,
-  },
-  statusToggleButtonReturn: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
-  },
-  statusToggleButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  wearButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 13,
-    paddingHorizontal: 20,
-    borderRadius: 14,
+  tagMicroPill: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: 'rgba(124, 62, 237, 0.3)',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
-  wearButtonActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  tagMicroPillText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#5C544D',
   },
-  wearButtonDisabled: {
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
-    opacity: 0.6,
+
+  // 4. Compact NFC Hardware Card
+  nfcSection: {
+    marginBottom: 22,
   },
-  wearButtonText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
+  nfcPairedCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  wearButtonTextActive: {
-    color: '#FFFFFF',
+  nfcUnpairedCard: {
+    backgroundColor: '#FBF8F3',
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#DDCFBC',
+    borderStyle: 'dashed',
   },
-  wearButtonTextDisabled: {
-    color: '#94A3B8',
+  nfcLeftGroup: {
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
   },
-  deleteButton: {
+  nfcSuccessIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#EEF4F0',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FEE2E2',
+  },
+  nfcPromptIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F7EFE4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nfcTextGroup: {
+    flex: 1,
+  },
+  nfcPairedTitle: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#1E1610',
+  },
+  nfcPairedSubtitle: {
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 11.5,
+    color: '#786F66',
+    marginTop: 1,
+  },
+  nfcPromptTitle: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#9E5A38',
+  },
+  nfcPromptSubtitle: {
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 11.5,
+    color: '#786F66',
+    marginTop: 1,
+  },
+  nfcEditButton: {
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#F7EFE4',
+  },
+  nfcEditText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#9E5A38',
+  },
+
+  // 5. Streamlined Actions
+  actionsSection: {
+    gap: 10,
     marginTop: 4,
   },
-  deleteButtonText: {
-    color: colors.danger,
-    fontSize: 14,
+  primaryActionButtonWrapper: {
+    borderRadius: 16,
+    shadowColor: '#9E5A38',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  primaryGradientButton: {
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryButtonText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 16,
     fontWeight: '700',
+    color: '#FAF6EE',
   },
-  buttonIcon: {
-    marginHorizontal: 8,
+  secondaryActionsRow: {
+    alignItems: 'center',
+    gap: 10,
   },
-  buttonDisabled: {
-    opacity: 0.65,
+  woreSecondaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
+  woreSecondaryBtnActive: {
+    backgroundColor: '#9E5A38',
+    borderColor: '#9E5A38',
+  },
+  woreSecondaryBtnDisabled: {
+    backgroundColor: '#F7F1E7',
+    borderColor: '#EDE6DA',
+    opacity: 0.6,
+  },
+  woreSecondaryBtnText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#9E5A38',
+  },
+  woreSecondaryBtnTextActive: {
+    color: '#FAF6EE',
+  },
+  woreSecondaryBtnTextDisabled: {
+    color: '#A8A29E',
+  },
+  deleteSubtleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FDF2F2',
+    borderWidth: 1,
+    borderColor: '#FCE4E4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Toast
   toastContainer: {
     position: 'absolute',
-    bottom: 30,
+    bottom: 24,
     left: 20,
     right: 20,
-    backgroundColor: 'rgba(17, 24, 39, 0.92)',
+    backgroundColor: '#1E1610',
     paddingVertical: 12,
     paddingHorizontal: 20,
-    borderRadius: 25,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -852,10 +865,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 5,
-    zIndex: 10,
+    zIndex: 20,
   },
   toastText: {
-    color: '#FFFFFF',
+    fontFamily: 'Assistant_600SemiBold',
+    color: '#FAF6EE',
     fontSize: 13.5,
     fontWeight: '600',
     textAlign: 'center',
