@@ -319,57 +319,104 @@ def build_clip_query_string(user_prompt: str, styling_context: dict) -> str:
     return query
 
 
-async def generate_outfit_rationale(items: list[dict], user_prompt: str | None = None) -> str:
+async def generate_outfit_rationale(items: list[dict], user_prompt: str | None = None, language: str = "he") -> str:
     """
-    Generates a personalized, chic Hebrew fashion rationale for a recommended outfit using Gemini LLM.
-    Includes a dynamic rule-based Hebrew fallback if the API call fails or times out.
+    Generates a natural, human, everyday fashion rationale focusing on how the cuts and colors
+    complement each other effortlessly. Avoids artificial/robotic jargon like 'צללית' (silhouette).
+    Supports both Hebrew ('he') and English ('en') output, stripping all quotation marks.
     """
+    is_english = (language or "").lower().startswith("en")
     try:
         item_descs = []
         for it in items:
-            name = it.get("name", "פריט לבוש")
+            name = it.get("name", "Clothing Item" if is_english else "פריט לבוש")
             cat = it.get("category", "")
             color = it.get("color_hex", "")
             tags = ", ".join(it.get("style_tags") or [])
-            item_descs.append(f"- {name} (קטגוריה: {cat}, צבע: {color}, תגיות: {tags})")
+            if is_english:
+                item_descs.append(f"- {name} (Category: {cat}, Color: {color}, Style: {tags})")
+            else:
+                item_descs.append(f"- {name} (קטגוריה: {cat}, צבע: {color}, סגנון: {tags})")
 
         items_text = "\n".join(item_descs)
-        prompt_info = f"\nאירוע/בקשת המשתמש: '{user_prompt}'" if user_prompt else ""
+        
+        if is_english:
+            prompt_info = f"\nContext/Occasion: '{user_prompt}'" if user_prompt else ""
+            user_content = (
+                f"Selected outfit items:\n{items_text}{prompt_info}\n\n"
+                "Write a short, natural, human explanation (1-2 concise sentences) in English explaining why these clothes work so well together.\n"
+                "Focus on how the cuts and colors complement each other in real life (e.g. relaxed top with structured pants, matching earthy tones).\n"
+                "Important: Sound like a real person, not an AI robot. Avoid formal fashion jargon like 'silhouette'. No quotes."
+            )
+            sys_instruction = (
+                "You are a friendly, experienced fashion stylist. "
+                "Write a warm, natural, and human 1-2 sentence note in English about why this outfit looks great together. "
+                "Talk naturally about the cuts, fit, and color combination like a real stylist talking to a client. "
+                "Do NOT use robotic words like 'silhouette'. Do NOT wrap text in quotation marks."
+            )
+        else:
+            prompt_info = f"\nקונטקסט/אירוע: '{user_prompt}'" if user_prompt else ""
+            user_content = (
+                f"פריטי הלוק הנבחר:\n{items_text}{prompt_info}\n\n"
+                "כתוב הסבר קצר (1-2 משפטים קצרים בלבד) בעברית יומיומית, טבעית ואנושית שמסביר למה הפריטים האלה עובדים מעולה יחד.\n"
+                "התמקד בהתאמה בין הגזרות (למשל חולצה רפויה עם מכנס ישר/מחמיא) ובשילוב הצבעים.\n"
+                "חשוב מאוד:\n"
+                "1. אל תשתמש במילה 'צללית' או 'סילואט' (זו שפה רובוטית/מאולצת!).\n"
+                "2. דבר בשפה טבעית, זורמת ואנושית כמו חבר/ה שמבין/ה בסטיילינג (למשל: 'החיבור בין הגזרה המשוחררת של החולצה למכנסיים יוצר מראה מאוזן וקליל, והצבעים משתלבים יחד מעולה').\n"
+                "3. ללא מרכאות."
+            )
+            sys_instruction = (
+                "אתה סטייליסט אישי שמדבר בגובה העיניים בשפה עברית טבעית, חמה ואנושית. "
+                "עליך להסביר ב-1-2 משפטים קצרים בלבד מדוע הפריטים משתלבים יפה מבחינת גזרות וצבעים. "
+                "איסור מוחלט: אין להשתמש במילה 'צללית'! השתמש במילים טבעיות כמו 'גזרה', 'שילוב', 'מראה', 'צבעים'. "
+                "שמור על ניסוח נקי ללא מרכאות."
+            )
 
-        user_content = (
-            f"הנה פריטי התלבושת הנבחרת:\n{items_text}{prompt_info}\n\n"
-            "יש לספק הסבר אופנתי קצר ורהוט (1-2 משפטים) בעברית מדוע השילוב הזה עובד מצוין."
-        )
-
-        sys_instruction = (
-            "אתה סטייליסט אישי מקצועי, צעיר ושיקי. "
-            "תפקידך לספק הסבר אופנתי קצר, מעצים ורהוט (1-2 משפטים בלבד) בעברית מודרנית וטבעית, "
-            "המסביר מדוע שילוב הפריטים המוצע יוצר לוק מושלם, הרמוני ומותאם לאירוע או לבקשה. "
-            "שמור על סגנון קליל, אלגנטי ומחמיא המתאים לתצוגה בכרטיסייה באפליקציית מובייל."
-        )
-
-        logger.info("Generating Hebrew outfit rationale using Gemini API...")
+        logger.info(f"Generating human fashion rationale in {'English' if is_english else 'Hebrew'} using Gemini API...")
         response = await client.aio.models.generate_content(
             model='gemini-2.5-flash',
             contents=[user_content],
             config=types.GenerateContentConfig(
                 system_instruction=sys_instruction,
-                temperature=0.7,
+                temperature=0.6,
             )
         )
 
         text = response.text.strip() if response and response.text else ""
         if text:
-            return text
+            # Clean any quotation marks wrapped around or within the response
+            cleaned_text = text.replace('"', '').replace("'", '').replace("”", '').replace("“", '').replace("״", "").strip()
+            
+            # Guarantee zero robotic jargon like 'צללית' / 'silhouette' in generated text
+            replacements = {
+                "הצללית": "המראה",
+                "צללית": "גזרה",
+                "בצללית": "בגזרה",
+                "לצללית": "למראה",
+                "צלליות": "גזרות",
+                "סילואט": "מראה",
+                "silhouettes": "fits",
+                "silhouette": "fit",
+            }
+            for target_word, replacement_word in replacements.items():
+                cleaned_text = cleaned_text.replace(target_word, replacement_word)
+
+            return cleaned_text
 
     except Exception as e:
-        logger.warning(f"Gemini outfit rationale generation failed/fallback used: {str(e)}")
+        logger.warning(f"Gemini outfit rationale generation fallback ({language}): {str(e)}")
 
-    # Dynamic Hebrew rule-based fallback
-    names = [it.get("name", "פריט") for it in items[:3]]
+    # High-quality natural human fallbacks
+    if is_english:
+        names = [it.get("name", "garment") for it in items[:2]]
+        if len(names) >= 2:
+            return f"The fit between the {names[0]} and {names[1]} creates a balanced, comfortable look, with colors that complement each other effortlessly."
+        return "The balanced cuts create a comfortable, flattering look, and the colors blend together cleanly and effortlessly."
+
+    names = [it.get("name", "פריט") for it in items[:2]]
     if len(names) >= 2:
-        return f"שילוב הרמוני ומאוזן בין {names[0]} ל-{names[1]} שיוצר מראה שלם, אלגנטי ונקי."
-    return "שילוב הרמוני ומאוזן בין פריטי הלבוש שיוצר מראה שלם, אלגנטי ונקי."
+        return f"השילוב בין {names[0]} ל-{names[1]} יוצר מראה מאוזן ונוח, והצבעים משתלבים יחד מעולה."
+    return "השילוב בין הגזרות יוצר מראה מאוזן ומחמיא, והצבעים משתלבים יחד בצורה נקייה וקלילה."
 
 
 

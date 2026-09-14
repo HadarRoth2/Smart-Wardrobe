@@ -77,68 +77,8 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
   };
 
   return (
-    <View style={styles.toolbarContainer}>
-      {/* 1. Quick Feedback Actions Row (4 Equal Icon Buttons) */}
-      <View style={[styles.secondaryRow, { flexDirection }]}>
-        {/* Shuffle All Icon Button */}
-        <TouchableOpacity
-          style={styles.actionIconButton}
-          activeOpacity={0.75}
-          onPress={handleShufflePress}
-        >
-          <Ionicons name="refresh-outline" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        {/* Like Icon Button */}
-        <TouchableOpacity
-          style={[
-            styles.actionIconButton,
-            userReaction === 'like' && styles.activeLikeButton,
-          ]}
-          activeOpacity={0.75}
-          onPress={handleLikePress}
-        >
-          <Ionicons
-            name={userReaction === 'like' ? 'thumbs-up' : 'thumbs-up-outline'}
-            size={19}
-            color={userReaction === 'like' ? '#10B981' : colors.textPrimary}
-          />
-        </TouchableOpacity>
-
-        {/* Dislike Icon Button */}
-        <TouchableOpacity
-          style={[
-            styles.actionIconButton,
-            userReaction === 'dislike' && styles.activeDislikeButton,
-          ]}
-          activeOpacity={0.75}
-          onPress={handleDislikePress}
-        >
-          <Ionicons
-            name={userReaction === 'dislike' ? 'thumbs-down' : 'thumbs-down-outline'}
-            size={19}
-            color={userReaction === 'dislike' ? colors.danger : colors.textPrimary}
-          />
-        </TouchableOpacity>
-
-        {/* Favorite / Save Icon Button */}
-        <TouchableOpacity
-          style={[
-            styles.actionIconButton,
-            isFavorite && styles.activeFavoriteButton,
-          ]}
-          activeOpacity={0.75}
-          onPress={handleFavoritePress}
-        >
-          <Ionicons
-            name={isFavorite ? 'heart' : 'heart-outline'}
-            size={19}
-            color={isFavorite ? colors.danger : colors.textPrimary}
-          />
-        </TouchableOpacity>
-      </View>
-
-      {/* 2. Primary "Wearing Today" Action Button */}
+    <View style={styles.dockContainer}>
+      {/* 1. Primary "Wearing Today" Action Button (Full Width Line) */}
       <TouchableOpacity
         style={[
           styles.primaryActionButton,
@@ -151,81 +91,119 @@ export const OutfitActionToolbar: React.FC<OutfitActionToolbarProps> = ({
         onPress={handleWearingTodayPress}
       >
         {isLoggingWear ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
+          <ActivityIndicator size="small" color="#FAF6EE" />
         ) : (
           <>
             <Ionicons
               name={isWearingToday ? 'checkmark-circle' : 'shirt'}
-              size={18}
-              color="#FFFFFF"
+              size={17}
+              color="#FAF6EE"
               style={styles.primaryIcon}
             />
-            <Text style={styles.primaryActionText}>
+            <Text style={styles.primaryActionText} numberOfLines={1}>
               {isWearingToday ? `✓ ${t.outfits.toolbar.wornSuccess}` : t.outfits.toolbar.woreThisToday}
             </Text>
           </>
         )}
       </TouchableOpacity>
+
+      {/* 2. Secondary Icon Actions Centered Below */}
+      <View style={[styles.iconGroup, { flexDirection }]}>
+        {/* Shuffle All Icon Button */}
+        {onShuffleAll ? (
+          <TouchableOpacity
+            style={styles.actionIconButton}
+            activeOpacity={0.75}
+            onPress={handleShufflePress}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons name="refresh-outline" size={18} color="#786F66" />
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Like Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            userReaction === 'like' && styles.activeLikeButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleLikePress}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+          <Ionicons
+            name={userReaction === 'like' ? 'thumbs-up' : 'thumbs-up-outline'}
+            size={18}
+            color={userReaction === 'like' ? '#4A6B53' : '#786F66'}
+          />
+        </TouchableOpacity>
+
+        {/* Dislike Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            userReaction === 'dislike' && styles.activeDislikeButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleDislikePress}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+          <Ionicons
+            name={userReaction === 'dislike' ? 'thumbs-down' : 'thumbs-down-outline'}
+            size={18}
+            color={userReaction === 'dislike' ? '#DC2626' : '#786F66'}
+          />
+        </TouchableOpacity>
+
+        {/* Favorite / Save Icon Button */}
+        <TouchableOpacity
+          style={[
+            styles.actionIconButton,
+            isFavorite && styles.activeFavoriteButton,
+          ]}
+          activeOpacity={0.75}
+          onPress={handleFavoritePress}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+          <Ionicons
+            name={isFavorite ? 'heart' : 'heart-outline'}
+            size={18}
+            color={isFavorite ? '#DC2626' : '#786F66'}
+          />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  toolbarContainer: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 16,
-    gap: 10,
-  },
-  secondaryRow: {
+  dockContainer: {
+    width: '94%',
+    alignSelf: 'center',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 6,
   },
-  actionIconButton: {
-    flex: 1,
+  primaryActionButton: {
+    width: '100%',
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.card,
+    backgroundColor: '#9E5A38',
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  activeLikeButton: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.4)',
-  },
-  activeDislikeButton: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-  },
-  activeFavoriteButton: {
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-  },
-  primaryActionButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 46,
-    backgroundColor: colors.primary,
-    borderRadius: 23,
     paddingHorizontal: 16,
     gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowColor: '#9E5A38',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 2,
   },
   activeWearingButton: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
+    backgroundColor: '#4A6B53',
+    shadowColor: '#4A6B53',
   },
   disabledWearingButton: {
     opacity: 0.7,
@@ -234,8 +212,42 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   primaryActionText: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#FAF6EE',
+  },
+  iconGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  actionIconButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  activeLikeButton: {
+    backgroundColor: '#EEF4F0',
+    borderColor: 'rgba(74, 107, 83, 0.4)',
+  },
+  activeDislikeButton: {
+    backgroundColor: '#FDF2F2',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+  },
+  activeFavoriteButton: {
+    backgroundColor: '#FDF2F2',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
   },
 });

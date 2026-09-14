@@ -1,7 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, Modal, Image, TextInput, TouchableOpacity, ScrollView, SafeAreaView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  Text,
+  Modal,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '@/constants/colors';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+
 import { ClothingAnalysisResponse } from '@/services/clothing-api';
 import { useLanguage } from '@/context/LanguageContext';
 import { getLocalizedCategory } from '@/components/outfits/OutfitCollageCanvas';
@@ -32,115 +47,181 @@ export function ClothingPreviewModal({
 
   if (!analysisResult) return null;
 
+  const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(style).catch(() => {});
+    }
+  };
+
+  const cleanTags = (analysisResult.style_tags || [])
+    .map((tag) => tag.replace(/^#+/, '').trim())
+    .filter(Boolean);
+
   return (
     <Modal
       visible={visible}
       animationType="slide"
-      presentationStyle="pageSheet" // Modern slide up sheet on iOS
+      presentationStyle="pageSheet"
     >
       <SafeAreaView style={styles.container}>
-        <KeyboardAvoidingView 
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardContainer}
         >
-          <ScrollView 
+          <ScrollView
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            bounces={false}
           >
-            {/* Header */}
-            <View style={[styles.header, { alignItems: isRTL ? 'flex-end' : 'flex-start' }]}>
-              <Text style={[styles.title, { textAlign }]}>{t.modals.clothingPreview.title}</Text>
-              <Text style={[styles.subtitle, { textAlign }]}>{t.addItem.aiProcessingDesc}</Text>
+            {/* 1. Header with Close Button */}
+            <View style={[styles.headerRow, { flexDirection }]}>
+              <View style={styles.headerTextWrapper}>
+                <Text style={[styles.title, { textAlign }]}>
+                  {t.modals.clothingPreview.title}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.closeIconBtn}
+                onPress={() => {
+                  triggerHaptic();
+                  onRetake();
+                }}
+                disabled={isSaving}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={20} color="#1E1610" />
+              </TouchableOpacity>
             </View>
 
-            {/* Background-Removed Image Card */}
+            {/* 2. Compact Showcase Image Card */}
             <View style={styles.imageCard}>
-              <Image 
-                source={{ uri: analysisResult.image_url }} 
-                style={styles.garmentImage} 
+              <Image
+                source={{ uri: analysisResult.image_url }}
+                style={styles.garmentImage}
+                contentFit="contain"
+                transition={200}
               />
             </View>
 
-            {/* Editable Name Field */}
+            {/* 3. Editable Name Input */}
             <View style={styles.inputSection}>
-              <Text style={[styles.sectionLabel, { textAlign }]}>{t.addItem.itemNameLabel}</Text>
+              <Text style={[styles.sectionLabel, { textAlign }]}>
+                {t.addItem.itemNameLabel}
+              </Text>
               <TextInput
                 style={[styles.nameInput, { textAlign }]}
                 value={name}
                 onChangeText={setName}
                 placeholder={t.addItem.itemNamePlaceholder}
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor="#A8A29E"
+                selectionColor="#9E5A38"
               />
             </View>
 
-            {/* Metadata Rows */}
-            <View style={styles.metadataSection}>
-              <Text style={[styles.sectionLabel, { textAlign }]}>{t.modals.clothingPreview.category}</Text>
-              
-              <View style={[styles.badgeRow, { flexDirection }]}>
-                {/* Category Badge */}
-                <View style={[styles.badge, { flexDirection }]}>
-                  <Ionicons name="pricetag-outline" size={14} color={colors.primary} style={styles.badgeIcon} />
-                  <Text style={styles.badgeText}>{getLocalizedCategory(analysisResult.category, t)}</Text>
-                </View>
-
-                {/* Season Badge */}
-                <View style={[styles.badge, { flexDirection }]}>
-                  <Ionicons name="sunny-outline" size={14} color="#F59E0B" style={styles.badgeIcon} />
-                  <Text style={styles.badgeText}>{analysisResult.season}</Text>
-                </View>
+            {/* 4. Streamlined Attribute Chips (Category, Season, Color Swatch) */}
+            <View style={[styles.attributesRow, { flexDirection }]}>
+              {/* Category Pill */}
+              <View style={[styles.attributePill, { flexDirection }]}>
+                <Ionicons
+                  name="pricetag-outline"
+                  size={13}
+                  color="#9E5A38"
+                  style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                />
+                <Text style={styles.attributePillText}>
+                  {getLocalizedCategory(analysisResult.category, t)}
+                </Text>
               </View>
 
-              {/* Color Swatch */}
-              <View style={[styles.colorRow, { flexDirection }]}>
-                <Text style={styles.colorLabel}>{t.addItem.colorLabel}:</Text>
-                <View style={[styles.colorBadge, { flexDirection }]}>
-                  <View style={[styles.colorCircle, { backgroundColor: analysisResult.color_hex }]} />
-                  <Text style={styles.colorText}>{analysisResult.color_hex.toUpperCase()}</Text>
+              {/* Season Pill */}
+              {analysisResult.season ? (
+                <View style={[styles.attributePill, { flexDirection }]}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={13}
+                    color="#786F66"
+                    style={isRTL ? { marginLeft: 4 } : { marginRight: 4 }}
+                  />
+                  <Text style={styles.attributePillText}>
+                    {analysisResult.season}
+                  </Text>
                 </View>
-              </View>
+              ) : null}
+
+              {/* Circular Color Dot Swatch (No Raw Hex String) */}
+              {analysisResult.color_hex ? (
+                <View style={[styles.colorSwatchPill, { flexDirection }]}>
+                  <View
+                    style={[
+                      styles.colorDot,
+                      { backgroundColor: analysisResult.color_hex },
+                    ]}
+                  />
+                  <Text style={styles.colorSwatchText}>
+                    {isRTL ? 'צבע מזוהה' : 'Color'}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
-            {/* Style Tags Container */}
-            {analysisResult.style_tags && analysisResult.style_tags.length > 0 && (
-              <View style={styles.tagsSection}>
-                <Text style={[styles.sectionLabel, { textAlign }]}>{t.addItem.styleTagsLabel}</Text>
-                <View style={[styles.tagWrapper, { flexDirection }]}>
-                  {analysisResult.style_tags.map((tag, idx) => (
-                    <View key={idx} style={styles.tagPill}>
-                      <Text style={styles.tagText}>#{tag}</Text>
-                    </View>
-                  ))}
-                </View>
+            {/* 5. Clean Micro Style Tags */}
+            {cleanTags.length > 0 && (
+              <View style={[styles.tagsRow, { flexDirection }]}>
+                {cleanTags.map((tag, idx) => (
+                  <View key={idx} style={styles.microTag}>
+                    <Text style={styles.microTagText}>{tag}</Text>
+                  </View>
+                ))}
               </View>
             )}
 
-            {/* Action Buttons */}
+            {/* 6. Footer Actions (Save & Cancel) */}
             <View style={styles.footer}>
-              <TouchableOpacity 
-                style={[styles.saveButton, { flexDirection }, isSaving ? styles.buttonDisabled : null]} 
-                onPress={() => onConfirm(name)}
+              {/* Primary Save Button */}
+              <TouchableOpacity
+                style={styles.saveBtnWrapper}
+                onPress={() => {
+                  triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+                  onConfirm(name);
+                }}
+                disabled={isSaving}
+                activeOpacity={0.88}
+              >
+                <LinearGradient
+                  colors={['#9E5A38', '#7D4123']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.saveGradientBtn, { flexDirection }]}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color="#FAF6EE" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={18}
+                        color="#FAF6EE"
+                        style={isRTL ? { marginLeft: 8 } : { marginRight: 8 }}
+                      />
+                      <Text style={styles.saveButtonText}>
+                        {t.addItem.saveButton}
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Secondary Cancel/Discard Button */}
+              <TouchableOpacity
+                style={[styles.discardBtn, { flexDirection }]}
+                onPress={() => {
+                  triggerHaptic();
+                  onRetake();
+                }}
                 disabled={isSaving}
                 activeOpacity={0.8}
               >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" style={styles.buttonIcon} />
-                ) : (
-                  <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={styles.buttonIcon} />
-                )}
-                <Text style={styles.saveButtonText}>
-                  {isSaving ? t.addItem.saving : t.addItem.saveButton}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[styles.discardButton, { flexDirection }, isSaving ? styles.buttonDisabled : null]} 
-                onPress={onRetake}
-                disabled={isSaving}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="trash-outline" size={20} color="#EF4444" style={styles.buttonIcon} />
-                <Text style={styles.discardButtonText}>{t.common.cancel}</Text>
+                <Text style={styles.discardBtnText}>{t.common.cancel}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -153,185 +234,206 @@ export function ClothingPreviewModal({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAF6EE',
   },
   keyboardContainer: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: 40,
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    justifyContent: 'space-between',
   },
-  header: {
-    marginBottom: 20,
+
+  // 1. Header
+  headerRow: {
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  headerTextWrapper: {
+    flex: 1,
   },
   title: {
-    fontSize: 24,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 22,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1E1610',
+    letterSpacing: -0.3,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#64748B',
-    marginTop: 4,
+  closeIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
+
+  // 2. Showcase Image Card
   imageCard: {
     height: 280,
-    backgroundColor: '#F8FAFC', // Slate 50 contrast color
-    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0', // Slate 200 border
+    borderColor: '#EDE6DA',
     overflow: 'hidden',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
   },
   garmentImage: {
-    width: '90%',
-    height: '90%',
-    resizeMode: 'contain',
+    width: '92%',
+    height: '92%',
   },
+
+  // 3. Editable Name Input
   inputSection: {
-    marginBottom: 20,
+    marginBottom: 12,
   },
   sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#94A3B8', // Slate 400
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  nameInput: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
-    color: '#0F172A',
-    backgroundColor: '#F8FAFC',
-    fontWeight: '500',
-  },
-  metadataSection: {
-    marginBottom: 20,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F1F5F9', // Slate 100
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-  },
-  badgeIcon: {
-    marginRight: 6,
-  },
-  badgeText: {
-    fontSize: 14,
-    color: '#334155', // Slate 700
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  colorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  colorLabel: {
-    fontSize: 14,
-    color: '#475569',
-    marginRight: 10,
-    fontWeight: '500',
-  },
-  colorBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-  },
-  colorCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.1)',
-  },
-  colorText: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: '#786F66',
+    marginBottom: 5,
   },
-  tagsSection: {
-    marginBottom: 28,
+  nameInput: {
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1E1610',
+    backgroundColor: '#FFFFFF',
   },
-  tagWrapper: {
-    flexDirection: 'row',
+
+  // 4. Attribute Chips (Single Row)
+  attributesRow: {
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 9,
+    marginBottom: 12,
+    alignItems: 'center',
   },
-  tagPill: {
-    backgroundColor: '#EEF2F6',
+  attributePill: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+  },
+  attributePillText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#1E1610',
+  },
+  colorSwatchPill: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+  },
+  colorDot: {
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.12)',
+    marginRight: 7,
+  },
+  colorSwatchText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#786F66',
+  },
+
+  // 5. Micro Style Tags
+  tagsRow: {
+    flexWrap: 'wrap',
+    gap: 7,
+    marginBottom: 14,
+  },
+  microTag: {
+    backgroundColor: '#F5ECE2',
     paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8DACD',
   },
-  tagText: {
-    fontSize: 13,
-    color: '#475569',
-    fontWeight: '500',
+  microTagText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#9E5A38',
   },
+
+  // 6. Footer Actions
   footer: {
-    gap: 12,
-    marginTop: 8,
+    gap: 9,
+    marginTop: 'auto',
   },
-  saveButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
+  saveBtnWrapper: {
+    width: '100%',
     borderRadius: 14,
-    shadowColor: colors.primary,
+    overflow: 'hidden',
+    shadowColor: '#9E5A38',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.22,
     shadowRadius: 8,
     elevation: 3,
   },
-  saveButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  discardButton: {
-    flexDirection: 'row',
+  saveGradientBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FEF2F2',
-    paddingVertical: 14,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#FEE2E2',
   },
-  discardButtonText: {
-    color: '#EF4444',
-    fontSize: 16,
+  saveButtonText: {
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
+    fontSize: 16.5,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
-  buttonIcon: {
-    marginRight: 8,
+  discardBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12.5,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
-  buttonDisabled: {
-    opacity: 0.6,
+  discardBtnText: {
+    fontFamily: 'Assistant_700Bold',
+    color: '#786F66',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });

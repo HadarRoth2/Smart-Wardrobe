@@ -253,9 +253,13 @@ async def generate_recommendations(
         shuffle=req.shuffle,
     )
 
-    # 8. Generate Hebrew stylist rationales in parallel for all returned outfits
+    # 8. Generate stylist rationales in parallel for all returned outfits
     rationale_tasks = [
-        generate_outfit_rationale(outfit.get("items", []), user_prompt=req.prompt)
+        generate_outfit_rationale(
+            outfit.get("items", []),
+            user_prompt=req.prompt,
+            language=req.language or "he",
+        )
         for outfit in outfits_raw
     ]
     rationales = await asyncio.gather(*rationale_tasks) if rationale_tasks else []
@@ -503,7 +507,7 @@ async def shuffle_outfit_slot(
     relevance_score = rel_sum / len(new_item_ids)
     total_score = edge_score * relevance_score
     
-    # Generate the updated Hebrew stylist rationale for the new combination
+    # Generate the updated stylist rationale for the new combination
     new_items_data = []
     for iid in new_item_ids:
         it = items_map[iid]
@@ -515,7 +519,11 @@ async def shuffle_outfit_slot(
             "style_tags": it.style_tags or []
         })
         
-    rationale = await generate_outfit_rationale(new_items_data, user_prompt=req.prompt)
+    rationale = await generate_outfit_rationale(
+        new_items_data,
+        user_prompt=req.prompt,
+        language=req.language or "he",
+    )
     
     db_item = items_map[selected_node_id]
     return ShuffleSlotResponse(

@@ -24,17 +24,20 @@ ssl_context = ssl.create_default_context()
 ssl_context.check_hostname = False
 ssl_context.verify_mode = ssl.CERT_NONE
 
-# Initialize async engine for PostgreSQL
+# Initialize async engine for PostgreSQL (Resilient connection pooling for Supabase)
 engine = create_async_engine(
     DATABASE_URL,
     echo=False,
     connect_args={
         "ssl": ssl_context,
-        "timeout": 30,
-        "command_timeout": 30,
+        "timeout": 25,
+        "command_timeout": 25,
         "statement_cache_size": 0,
         "prepared_statement_cache_size": 0,
     },
+    pool_size=10,
+    max_overflow=20,
+    pool_timeout=25,
     pool_pre_ping=True,
     pool_recycle=300,
 )

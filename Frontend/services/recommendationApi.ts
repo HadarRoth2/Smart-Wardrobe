@@ -28,6 +28,7 @@ export interface RecommendationResponse {
   top_k?: number;
   styling_context?: any;
   shuffle?: boolean;
+  language?: string;
 }
 
 /**
@@ -47,6 +48,7 @@ export async function generateRecommendations(
       top_k: options.top_k ?? 3,
       styling_context: options.styling_context || null,
       shuffle: options.shuffle ?? false,
+      language: options.language || 'he',
     }),
   });
   if (!response.ok) {
@@ -70,6 +72,7 @@ export interface ShuffleSlotOptions {
   shuffle_category: string;
   prompt?: string;
   styling_context?: any;
+  language?: string;
 }
 
 export interface ShuffleSlotResponse {
@@ -91,7 +94,10 @@ export async function shuffleOutfitSlot(
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(options),
+    body: JSON.stringify({
+      ...options,
+      language: options.language || 'he',
+    }),
   });
 
   if (!response.ok) {

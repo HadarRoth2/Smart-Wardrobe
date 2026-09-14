@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, Text, Modal, ActivityIndicator, Animated } from 'react-native';
-import { colors } from '@/constants/colors';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface AiProcessingModalProps {
@@ -65,11 +64,12 @@ export function AiProcessingModal({ visible }: AiProcessingModalProps) {
     >
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <ActivityIndicator 
-            size="large" 
-            color={colors.primary} 
-            style={styles.spinner} 
-          />
+          <View style={styles.spinnerWrapper}>
+            <ActivityIndicator 
+              size="large" 
+              color="#9E5A38" 
+            />
+          </View>
           
           <Text style={styles.title}>{t.addItem.aiProcessingTitle}</Text>
           
@@ -87,45 +87,58 @@ export function AiProcessingModal({ visible }: AiProcessingModalProps) {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)', // Elegant semi-transparent slate backdrop
+    backgroundColor: 'rgba(30, 22, 16, 0.45)', // Warm luxury dark backdrop
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    padding: 32,
+    paddingHorizontal: 28,
+    paddingVertical: 30,
     borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
     width: '100%',
     maxWidth: 320,
     alignItems: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.1,
-    shadowRadius: 20,
+    shadowRadius: 18,
     elevation: 10,
   },
-  spinner: {
-    marginBottom: 24,
+  spinnerWrapper: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FAF5EE',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
   },
   title: {
-    fontSize: 18,
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 18.5,
     fontWeight: '700',
-    color: '#0F172A', // Slate 900
+    color: '#1E1610',
     marginBottom: 8,
     textAlign: 'center',
   },
   textContainer: {
-    minHeight: 40,
+    minHeight: 38,
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
   },
   stepText: {
-    fontSize: 14,
-    color: '#64748B', // Slate 500
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 13.5,
+    color: '#786F66',
     textAlign: 'center',
     fontWeight: '600',
-    lineHeight: 20,
+    lineHeight: 19,
   },
 });

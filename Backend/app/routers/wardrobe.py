@@ -242,10 +242,25 @@ async def get_wardrobe_gap_analysis(
             is_candidate=True,
         )
 
+        cand_dict_repr = IncrementalCliqueSimulator._coerce_candidate_dict(cand)
+        cand_neighbor_scores = dict(IncrementalCliqueSimulator.find_candidate_neighbors(closet_graph, cand_dict_repr, min_threshold=0.0))
+
         for clq_index, clq in enumerate(sim_res.new_cliques):
             outfit_pieces: List[OwnedItemPreview] = [cand_preview_item]
             rescued_in_outfit = 0
             contains_target_orphan = False
+
+            # Compute pairwise compatibility score for this specific outfit clique
+            edge_scores: List[float] = []
+            sub_nodes = [nid for nid in clq if nid != str(cand.id)]
+            for i in range(len(sub_nodes)):
+                for j in range(i + 1, len(sub_nodes)):
+                    u, v = sub_nodes[i], sub_nodes[j]
+                    if closet_graph.has_edge(u, v):
+                        edge_scores.append(closet_graph[u][v].get("weight", 0.6))
+                edge_scores.append(cand_neighbor_scores.get(sub_nodes[i], 0.6))
+
+            outfit_compatibility = round(float(sum(edge_scores) / len(edge_scores)), 4) if edge_scores else 0.85
 
             for nid in clq:
                 if nid != str(cand.id):
@@ -282,22 +297,24 @@ async def get_wardrobe_gap_analysis(
                     items=outfit_pieces,
                     rescued_orphan_count=rescued_in_outfit,
                     has_rescued_orphan=(rescued_in_outfit > 0),
+                    score=outfit_compatibility,
                     style_vibe=vibe_text,
                 )
             )
 
-        # Sort outfits: if target_orphan_id is set, prioritize outfits containing it
+        # Sort outfits: prioritize target orphan, then rescues, then highest compatibility score
         if target_orphan_id:
             unlocked_outfits.sort(
                 key=lambda o: (
                     any(p.id == str(target_orphan_id) for p in o.items),
                     o.has_rescued_orphan,
+                    o.score,
                     o.rescued_orphan_count
                 ),
                 reverse=True
             )
         else:
-            unlocked_outfits.sort(key=lambda o: (o.has_rescued_orphan, o.rescued_orphan_count), reverse=True)
+            unlocked_outfits.sort(key=lambda o: (o.has_rescued_orphan, o.score, o.rescued_orphan_count), reverse=True)
 
         rec_out = RecommendedAdditionOut(
             candidate_id=str(cand.id),
