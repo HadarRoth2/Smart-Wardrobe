@@ -35,22 +35,19 @@ export const StylistRationaleCard: React.FC<StylistRationaleCardProps> = ({
 
   return (
     <View style={styles.cardContainer}>
-      {/* Top Header Row: Match Badge + AI Sparkle Badge */}
+      {/* Consolidated Match Header: Title on Start (Right in RTL, Left in LTR), Score Badge on End (Left in RTL, Right in LTR) */}
       <View style={[styles.headerRow, { flexDirection }]}>
-        <View style={[styles.badgeContainer, { flexDirection }]}>
-          <Ionicons name="sparkles" size={14} color={colors.secondary} style={styles.sparkleIcon} />
-          <Text style={styles.aiBadgeTitle}>{t.outfits.matchScore.badgeTitle}</Text>
-        </View>
-
-        <View style={styles.scoreBadge}>
+        <Text style={styles.stylistLabel}>{t.outfits.stylistCard.title || 'Stylist Note'}</Text>
+        <View style={[styles.scoreBadge, { flexDirection }]}>
+          <Ionicons name="sparkles" size={12} color="#4A6B53" style={{ marginHorizontal: 3 }} />
           <Text style={styles.scoreText}>{percentage}% {t.outfits.matchScore.compatibility}</Text>
         </View>
       </View>
 
-      {/* Stylist Rationale Text */}
+      {/* Stylist Rationale Text (No Quotes, Full Display) */}
       {rationale ? (
-        <Text style={[styles.rationaleText, { textAlign }]} numberOfLines={4}>
-          "{rationale}"
+        <Text style={[styles.rationaleText, { textAlign }]}>
+          {rationale.replace(/^["'“”״]+|["'“”״]+$/g, '')}
         </Text>
       ) : (
         <Text style={[styles.fallbackText, { textAlign }]}>
@@ -63,61 +60,60 @@ export const StylistRationaleCard: React.FC<StylistRationaleCardProps> = ({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: colors.card,
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginTop: 10,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: 'rgba(124, 62, 237, 0.15)',
-    shadowColor: colors.secondary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
+    width: '94%',
+    alignSelf: 'center',
   },
   headerRow: {
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
-  },
-  badgeContainer: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(124, 62, 237, 0.08)',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-  },
-  sparkleIcon: {
-    marginHorizontal: 4,
-  },
-  aiBadgeTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.secondary,
+    marginBottom: 8,
   },
   scoreBadge: {
-    backgroundColor: colors.successLight,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 20,
+    backgroundColor: '#EEF4F0',
+    paddingVertical: 3.5,
+    paddingHorizontal: 9,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: 'rgba(74, 107, 83, 0.25)',
+    alignItems: 'center',
   },
   scoreText: {
+    fontFamily: 'Assistant_700Bold',
     fontSize: 12,
     fontWeight: '700',
-    color: colors.success,
+    color: '#4A6B53',
+  },
+  stylistLabel: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#9E5A38',
   },
   rationaleText: {
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.textPrimary,
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#1E1610',
     fontWeight: '500',
   },
   fallbackText: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 13,
+    lineHeight: 19,
     color: colors.textSecondary,
     fontStyle: 'italic',
   },

@@ -12,6 +12,7 @@ interface OutfitCollageCanvasProps {
   onShuffleItem?: (category: string, currentItemId: string) => void;
   onPressItem?: (item: OutfitItem) => void;
   shufflingCategory?: string | null;
+  containerStyle?: any;
 }
 
 export const getLocalizedCategory = (cat: string, t: TranslationDictionary): string => {
@@ -41,19 +42,18 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
   onShuffleItem,
   onPressItem,
   shufflingCategory,
+  containerStyle,
 }) => {
   const { t, flexDirection } = useLanguage();
 
   const renderSlotCard = (item: OutfitItem, customStyle?: any) => {
-    const categoryLabel = getLocalizedCategory(item.category, t);
-
     return (
       <View key={item.id} style={[styles.slotCard, customStyle]}>
         {/* Item Image Box with direct Touch Handler */}
         <TouchableOpacity
-          activeOpacity={0.8}
+          activeOpacity={0.85}
           onPress={() => onPressItem?.(item)}
-          style={styles.imageWrapper}
+          style={[styles.imageWrapper, items.length === 2 && styles.imageWrapperTwoItems]}
         >
           {item.image_url ? (
             <Image
@@ -63,7 +63,7 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
             />
           ) : (
             <View style={[styles.colorPlaceholder, { backgroundColor: item.color_hex || colors.border }]}>
-              <Ionicons name="shirt" size={28} color="#FFFFFF" />
+              <Ionicons name="shirt" size={32} color="#FFFFFF" />
             </View>
           )}
 
@@ -87,19 +87,11 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
             activeOpacity={0.7}
             onPress={() => onShuffleItem(item.category, item.id)}
             disabled={shufflingCategory === item.category}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons name="swap-horizontal" size={13} color={colors.primary} />
           </TouchableOpacity>
         ) : null}
-
-        {/* Category Label Only (clickable to view details) */}
-        <TouchableOpacity
-          style={styles.categoryBadge}
-          activeOpacity={0.8}
-          onPress={() => onPressItem?.(item)}
-        >
-          <Text style={styles.categoryLabel}>{categoryLabel}</Text>
-        </TouchableOpacity>
       </View>
     );
   };
@@ -149,7 +141,7 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
   };
 
   return (
-    <View style={styles.canvasContainer}>
+    <View style={[styles.canvasContainer, containerStyle]}>
       {renderSymmetricLayout()}
     </View>
   );
@@ -158,45 +150,43 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
 const styles = StyleSheet.create({
   canvasContainer: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 12,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    shadowColor: '#000',
+    borderRadius: 18,
+    padding: 8,
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
-    shadowRadius: 8,
+    shadowRadius: 6,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
-    width: '92%',
-    alignSelf: 'center',
+    borderColor: '#EDE6DA',
+    width: '100%',
   },
   twoItemsRow: {
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
     width: '100%',
   },
   bottomCenteredRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     width: '100%',
-    marginTop: 10,
+    marginTop: 8,
   },
   threeItemsContainer: {
     width: '100%',
   },
   grid2x2: {
     width: '100%',
-    gap: 10,
+    gap: 8,
   },
   slotCard: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FAF7F2',
     borderRadius: 14,
-    padding: 8,
+    padding: 3,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE6DA',
+    position: 'relative',
   },
   halfCard: {
     flex: 1,
@@ -204,31 +194,36 @@ const styles = StyleSheet.create({
   },
   imageWrapper: {
     width: '100%',
-    height: 120,
-    borderRadius: 10,
+    height: 106,
+    borderRadius: 12,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    borderWidth: 1,
+    borderColor: '#F0ECE1',
+  },
+  imageWrapperTwoItems: {
+    height: 142,
   },
   itemImage: {
-    width: '88%',
-    height: '88%',
+    width: '92%',
+    height: '92%',
   },
   colorPlaceholder: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 12,
   },
   colorDot: {
     position: 'absolute',
-    bottom: 6,
-    left: 6,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    bottom: 5,
+    left: 5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
@@ -242,26 +237,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.95)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  categoryBadge: {
-    marginTop: 6,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    backgroundColor: 'rgba(124, 62, 237, 0.06)',
-  },
-  categoryLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-    textAlign: 'center',
+    borderColor: '#EDE6DA',
+    zIndex: 10,
   },
   loadingOverlay: {
     position: 'absolute',
@@ -269,9 +252,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    backgroundColor: 'rgba(250, 246, 238, 0.85)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 12,
   },
 });

@@ -31,6 +31,7 @@ class RecommendationRequest(BaseModel):
     temperature: Optional[float] = Field(default=0.5, ge=0.0, le=5.0, description="Softmax sampling temperature (0=deterministic, higher=more diverse)")
     k_candidates: Optional[int] = Field(default=8, ge=1, le=50, description="Top-K candidate pool size for sampling")
     deterministic: Optional[bool] = Field(default=False, description="If True, bypasses sampling and returns strictly top scored outfits")
+    language: Optional[str] = Field(default="he", description="Language for rationale: 'he' (Hebrew) or 'en' (English)")
 
 
 class OutfitItemResponse(BaseModel):
@@ -54,7 +55,7 @@ class OutfitResponse(BaseModel):
     recency_penalty: Optional[float] = Field(default=1.0, description="Exponential decay wear recency multiplier")
     selection_probability: Optional[float] = Field(default=None, description="Softmax sampling probability of this outfit")
     temperature: Optional[float] = Field(default=None, description="Sampling temperature used")
-    rationale: Optional[str] = Field(default=None, description="Personalized Hebrew stylist fashion explanation")
+    rationale: Optional[str] = Field(default=None, description="Personalized stylist fashion explanation")
 
 
 class RecommendationResponse(BaseModel):
@@ -69,6 +70,7 @@ class ShuffleSlotRequest(BaseModel):
     shuffle_category: str = Field(..., description="The category category to replace/shuffle (e.g. 'tops', 'bottoms', 'shoes')")
     prompt: Optional[str] = Field(default=None, description="Optional original prompt text context")
     styling_context: Optional[dict] = Field(default=None, description="Optional parsed styling context dictionary")
+    language: Optional[str] = Field(default="he", description="Language for rationale: 'he' or 'en'")
 
 
 class ShuffleSlotResponse(BaseModel):

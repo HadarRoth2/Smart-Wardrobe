@@ -79,7 +79,7 @@ async def get_live_weather(
     
     Falls back to a standard default state (20°C, clear skies, 'light' outerwear) on timeouts or network errors.
     """
-    url = "http://api.open-meteo.com/v1/forecast"
+    url = "https://api.open-meteo.com/v1/forecast"
     params = {
         "latitude": latitude,
         "longitude": longitude,
@@ -90,7 +90,7 @@ async def get_live_weather(
 
     try:
         logger.info(f"WeatherService: Fetching weather for lat: {latitude}, lon: {longitude}, target_time: {target_time_str}")
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=8.0) as client:
             response = await client.get(url, params=params)
             response.raise_for_status()
             data = response.json()
@@ -110,8 +110,14 @@ async def get_live_weather(
             weather_code = int(current.get("weather_code", 0))
             logger.info(f"WeatherService: Successfully retrieved current weather (Temp: {temp}°C)")
             
+    except httpx.TimeoutException:
+        logger.warning(f"WeatherService: Weather API request timed out. Using default fallback values.")
+        temp = 20.0
+        apparent_temp = 20.0
+        precipitation = 0.0
+        weather_code = 0
     except Exception as e:
-        logger.error(f"WeatherService: Weather API request failed: {e}. Falling back to default values.", exc_info=True)
+        logger.warning(f"WeatherService: Weather API request failed ({e}). Falling back to default values.")
         # Safe fallback values (mild clear day, 20°C)
         temp = 20.0
         apparent_temp = 20.0
