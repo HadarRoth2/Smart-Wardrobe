@@ -46,9 +46,15 @@ export default function TabLayout() {
           shadowOpacity: 0,
         },
         headerTitleStyle: {
+          fontFamily: 'Assistant_700Bold',
           fontWeight: '700',
           fontSize: 18,
           color: colors.textPrimary,
+        },
+        tabBarLabelStyle: {
+          fontFamily: 'Assistant_600SemiBold',
+          fontSize: 11,
+          fontWeight: '600',
         },
         headerTitleAlign: 'center',
         headerLeft: renderHeaderLeft,

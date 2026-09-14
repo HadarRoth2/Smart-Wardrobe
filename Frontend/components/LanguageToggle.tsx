@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, Text, View, ViewStyle, StyleProp } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLanguage } from '@/context/LanguageContext';
 import { colors } from '@/constants/colors';
 
@@ -9,69 +10,77 @@ interface LanguageToggleProps {
 }
 
 export const LanguageToggle: React.FC<LanguageToggleProps> = ({ style, compact = false }) => {
-  const { language, toggleLanguage } = useLanguage();
+  const { language, toggleLanguage, isRTL } = useLanguage();
+
+  // Destination Language UI Pattern:
+  // When app is in Hebrew, button displays 'English' (click switches to English).
+  // When app is in English, button displays 'עברית' (click switches to Hebrew).
+  const targetLabel = language === 'he' ? 'English' : 'עברית';
 
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.75}
       onPress={toggleLanguage}
-      style={[styles.container, compact && styles.compactContainer, style]}
+      style={[
+        styles.container,
+        isRTL ? styles.rowReverse : styles.row,
+        compact && styles.compactContainer,
+        style,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`Switch language to ${targetLabel}`}
     >
-      <View style={[styles.pill, language === 'en' && styles.activePill]}>
-        <Text style={[styles.pillText, language === 'en' && styles.activePillText]}>
-          EN
-        </Text>
+      <View style={styles.iconCircle}>
+        <Ionicons name="globe-outline" size={compact ? 15 : 17} color={colors.primary} />
       </View>
-      <View style={[styles.pill, language === 'he' && styles.activePill]}>
-        <Text style={[styles.pillText, language === 'he' && styles.activePillText]}>
-          עב
-        </Text>
-      </View>
+      <Text style={[styles.labelText, compact && styles.compactLabelText]}>
+        {targetLabel}
+      </Text>
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  compactContainer: {
-    padding: 2,
-    borderRadius: 16,
-  },
-  pill: {
     paddingVertical: 5,
     paddingHorizontal: 10,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  activePill: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#1E1610',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+    gap: 6,
   },
-  pillText: {
+  compactContainer: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    gap: 5,
+  },
+  row: {
+    flexDirection: 'row',
+  },
+  rowReverse: {
+    flexDirection: 'row-reverse',
+  },
+  iconCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labelText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E1610',
+    letterSpacing: 0.2,
+  },
+  compactLabelText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  activePillText: {
-    color: colors.primary,
-    fontWeight: '800',
   },
 });
+

@@ -5,47 +5,55 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
+  Modal,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+
 import { colors } from '@/constants/colors';
-import { fetchClothingItems } from '@/services/clothesApi';
+import { fetchClothingItems, ClothingItem } from '@/services/clothesApi';
 import { useLanguage } from '@/context/LanguageContext';
+import { ItemDetailModal } from '@/components/ItemDetailModal';
+import { WardrobeConveyor } from '@/components/WardrobeConveyor';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { t, isRTL, textAlign, flexDirection } = useLanguage();
 
-  const [totalItems, setTotalItems] = useState<number>(0);
+  const [items, setItems] = useState<ClothingItem[]>([]);
   const [inClosetCount, setInClosetCount] = useState<number>(0);
   const [inLaundryCount, setInLaundryCount] = useState<number>(0);
+  const [selectedItem, setSelectedItem] = useState<ClothingItem | null>(null);
+  const [isGuideModalVisible, setIsGuideModalVisible] = useState<boolean>(false);
 
-  const loadWardrobeStats = useCallback(async () => {
+  const loadWardrobeData = useCallback(async () => {
     try {
-      const items = await fetchClothingItems();
-      setTotalItems(items.length);
-      setInClosetCount(items.filter((item) => item.is_in_closet).length);
-      setInLaundryCount(items.filter((item) => !item.is_in_closet).length);
+      const fetchedItems = await fetchClothingItems();
+      setItems(fetchedItems || []);
+      setInClosetCount(fetchedItems.filter((item) => item.is_in_closet).length);
+      setInLaundryCount(fetchedItems.filter((item) => !item.is_in_closet).length);
     } catch (err) {
-      console.warn('Failed to load stats for home screen:', err);
+      console.warn('Failed to load wardrobe data for home screen:', err);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadWardrobeStats();
+      loadWardrobeData();
 
-      // Live 2.5-second background sync for wardrobe stats
+      // Background sync every 3 seconds for real-time hardware & RFID updates
       const interval = setInterval(() => {
-        loadWardrobeStats();
-      }, 2500);
+        loadWardrobeData();
+      }, 3000);
 
       return () => {
         clearInterval(interval);
       };
-    }, [loadWardrobeStats])
+    }, [loadWardrobeData])
   );
 
   const getGreeting = () => {
@@ -53,6 +61,15 @@ export default function HomeScreen() {
     if (hour < 12) return t.home.greetingMorning;
     if (hour < 18) return t.home.greetingAfternoon;
     return t.home.greetingEvening;
+  };
+
+  const handleOpenItem = (item: ClothingItem) => {
+    if (item && item.id && !item.id.startsWith('ph-')) {
+      if (Platform.OS !== 'web') {
+        Haptics.selectionAsync();
+      }
+      setSelectedItem(item);
+    }
   };
 
   const getStepIcon = (iconName: string): keyof typeof Ionicons.glyphMap => {
@@ -70,19 +87,6 @@ export default function HomeScreen() {
     }
   };
 
-  const getTipIcon = (iconName: string): keyof typeof Ionicons.glyphMap => {
-    switch (iconName) {
-      case 'bulb':
-        return 'bulb-outline';
-      case 'cloudy':
-        return 'cloud-outline';
-      case 'time':
-        return 'time-outline';
-      default:
-        return 'information-circle-outline';
-    }
-  };
-
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -90,224 +94,216 @@ export default function HomeScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Top Hero Greeting */}
-          <View style={styles.header}>
-            <View style={[styles.greetingRow, { flexDirection }]}>
-              <Text style={[styles.greeting, { textAlign }]}>{getGreeting()} 👋</Text>
+          {/* 1. Clean Minimalist Header */}
+          <View style={styles.headerContainer}>
+            <View style={[styles.headerTopRow, { flexDirection }]}>
+              <View style={styles.greetingWrapper}>
+                <Text style={[styles.greetingText, { textAlign }]}>
+                  {getGreeting()} ✨
+                </Text>
+              </View>
+
+              {/* Minimal Warm Neutral Circle Button */}
+              <TouchableOpacity
+                style={styles.infoIconButton}
+                onPress={() => {
+                  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setIsGuideModalVisible(true);
+                }}
+                activeOpacity={0.7}
+                accessibilityLabel={t.home.guideTitle}
+              >
+                <Ionicons name="information-circle-outline" size={22} color="#786F66" />
+              </TouchableOpacity>
             </View>
-            <Text style={[styles.subtitle, { textAlign }]}>{t.home.welcomeUser}</Text>
           </View>
 
-          {/* AI Stylist Hero Banner */}
-          <View style={styles.heroBanner}>
-            <View style={[styles.heroBadgeRow, { flexDirection }]}>
-              <View style={styles.aiBadge}>
-                <Ionicons name="sparkles" size={14} color="#7C3AED" />
-                <Text style={styles.aiBadgeText}>{t.tabs.outfits}</Text>
-              </View>
-            </View>
-
-            <Text style={[styles.heroTitle, { textAlign }]}>
-              {t.home.outfitSuggestionTitle}
-            </Text>
-            <Text style={[styles.heroSubtitle, { textAlign }]}>
-              {t.home.outfitSuggestionSubtitle}
-            </Text>
-
-            <TouchableOpacity
-              style={[styles.heroButton, { flexDirection }]}
-              onPress={() => router.push('/outfits')}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name="sparkles"
-                size={18}
-                color="#FFFFFF"
-                style={isRTL ? styles.heroBtnIconRTL : styles.heroBtnIconLTR}
-              />
-              <Text style={styles.heroButtonText}>{t.home.generateOutfitBtn}</Text>
-              <Ionicons
-                name={isRTL ? 'arrow-back' : 'arrow-forward'}
-                size={16}
-                color="#FFFFFF"
-                style={isRTL ? styles.arrowIconRTL : styles.arrowIconLTR}
-              />
-            </TouchableOpacity>
+          {/* 2. Automated Wardrobe Conveyor Belt with Smooth Horizon Fades */}
+          <View style={styles.conveyorSection}>
+            <WardrobeConveyor
+              items={items}
+              onPressItem={handleOpenItem}
+              speedMsPerItem={3500}
+            />
           </View>
 
-          {/* Live Wardrobe Stats Counter */}
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { textAlign }]}>
-              {t.home.closetOverview}
-            </Text>
-          </View>
-          <View style={[styles.statsRow, { flexDirection }]}>
-            {/* Total Items */}
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/closet')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.iconCircle, styles.primaryIconCircle]}>
-                <Ionicons name="shirt" size={18} color={colors.primary} />
+          {/* 3. Framed Hero CTA: Smart Outfit Recommendation (Editorial Luxury) */}
+          <View style={styles.heroFrameCard}>
+            <View style={[styles.heroFrameHeader, { flexDirection }]}>
+              <View style={[styles.heroFrameLabelBadge, { flexDirection }]}>
+                <Ionicons name="sparkles" size={14} color="#9E5A38" />
+                <Text style={styles.heroFrameLabelText}>
+                  {isRTL ? 'סטייליסט אישי חכם' : 'Smart AI Stylist'}
+                </Text>
               </View>
-              <Text style={[styles.statValue, { textAlign }]}>{totalItems}</Text>
-              <Text style={[styles.statLabel, { textAlign }]}>{t.home.totalItems}</Text>
-            </TouchableOpacity>
-
-            {/* In Closet */}
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/closet')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.iconCircle, styles.successIconCircle]}>
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-              </View>
-              <Text style={[styles.statValue, { textAlign }]}>{inClosetCount}</Text>
-              <Text style={[styles.statLabel, { textAlign }]}>{t.home.inCloset}</Text>
-            </TouchableOpacity>
-
-            {/* In Laundry */}
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/closet')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.iconCircle, styles.warningIconCircle]}>
-                <Ionicons name="water" size={18} color={colors.warning} />
-              </View>
-              <Text style={[styles.statValue, { textAlign }]}>{inLaundryCount}</Text>
-              <Text style={[styles.statLabel, { textAlign }]}>{t.home.inLaundry}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Interactive Guide: How Smart Wardrobe Works */}
-          <View style={styles.guideSection}>
-            <View style={styles.guideHeader}>
-              <Text style={[styles.sectionTitle, { textAlign }]}>
-                {t.home.guideTitle}
-              </Text>
-              <Text style={[styles.sectionSubtitle, { textAlign }]}>
-                {t.home.guideSubtitle}
-              </Text>
             </View>
 
-            <View style={styles.guideStepsContainer}>
+            <TouchableOpacity
+              onPress={() => {
+                if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push('/outfits');
+              }}
+              activeOpacity={0.9}
+              style={styles.ctaButtonWrapper}
+            >
+              <LinearGradient
+                colors={['#9E5A38', '#7D4123']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.heroGradientButton, { flexDirection }]}
+              >
+                <View style={styles.ctaIconBadge}>
+                  <Ionicons name="sparkles" size={15} color="#9E5A38" />
+                </View>
+                <Text style={styles.heroCTAButtonText}>
+                  {isRTL ? 'גלה את הלוק המושלם' : 'Discover Perfect Look'}
+                </Text>
+                <Ionicons
+                  name={isRTL ? 'arrow-back' : 'arrow-forward'}
+                  size={18}
+                  color="#FAF6EE"
+                  style={isRTL ? { marginRight: 4 } : { marginLeft: 4 }}
+                />
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+
+          {/* 4. Refined Elevated Stats Cards Strip (Enlarged Legible Typography) */}
+          <View style={styles.statsSection}>
+            <View style={[styles.statsCardsRow, { flexDirection }]}>
+              {/* Ready in Wardrobe */}
+              <TouchableOpacity
+                style={styles.statCard}
+                onPress={() => router.push('/closet')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.statIconBadge, { backgroundColor: '#EEF4F0' }]}>
+                  <Ionicons name="checkmark-circle" size={17} color="#4A6B53" />
+                </View>
+                <Text style={styles.statNumberText}>{inClosetCount}</Text>
+                <Text style={styles.statLabelText}>{t.home.inCloset}</Text>
+              </TouchableOpacity>
+
+              {/* In Laundry */}
+              <TouchableOpacity
+                style={styles.statCard}
+                onPress={() => router.push('/closet')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.statIconBadge, { backgroundColor: '#FBF2E9' }]}>
+                  <Ionicons name="water" size={17} color="#9E5A38" />
+                </View>
+                <Text style={styles.statNumberText}>{inLaundryCount}</Text>
+                <Text style={styles.statLabelText}>{t.home.inLaundry}</Text>
+              </TouchableOpacity>
+
+              {/* + Add Item (Cinnamon Leather Action Card) */}
+              <TouchableOpacity
+                style={[styles.statCard, styles.statAddActionCard]}
+                onPress={() => router.push('/add-item')}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.statIconBadge, { backgroundColor: '#FBF2E9' }]}>
+                  <Ionicons name="camera-outline" size={17} color="#9E5A38" />
+                </View>
+                <Text style={[styles.statNumberText, { color: '#9E5A38', fontSize: 30, lineHeight: 32 }]}>
+                  +
+                </Text>
+                <Text style={[styles.statLabelText, { color: '#9E5A38', fontWeight: '800' }]}>
+                  {t.tabs.addItem}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+
+      {/* Item Detail Modal (for item taps on conveyor) */}
+      <ItemDetailModal
+        visible={!!selectedItem}
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onStatusUpdated={(updatedItem) => {
+          setItems((prev) =>
+            prev.map((it) => (it.id === updatedItem.id ? updatedItem : it))
+          );
+          loadWardrobeData();
+        }}
+        onItemDeleted={(deletedId) => {
+          setItems((prev) => prev.filter((it) => it.id !== deletedId));
+          setSelectedItem(null);
+          loadWardrobeData();
+        }}
+      />
+
+      {/* Interactive Guide Modal ("How Smart Wardrobe Works") */}
+      <Modal
+        visible={isGuideModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsGuideModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.guideModalContainer}>
+            <View style={[styles.guideModalHeader, { flexDirection }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.guideModalTitle, { textAlign }]}>
+                  {t.home.guideTitle}
+                </Text>
+                <Text style={[styles.guideModalSubtitle, { textAlign }]}>
+                  {t.home.guideSubtitle}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.guideModalCloseBtn}
+                onPress={() => setIsGuideModalVisible(false)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={22} color="#786F66" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.guideModalScroll} showsVerticalScrollIndicator={false}>
               {t.home.guideSteps.map((step, idx) => {
                 const iconName = getStepIcon(step.icon);
                 return (
                   <TouchableOpacity
                     key={idx}
-                    style={styles.guideCard}
-                    onPress={() => router.push(step.targetTab as any)}
+                    style={styles.modalStepCard}
+                    onPress={() => {
+                      setIsGuideModalVisible(false);
+                      router.push(step.targetTab as any);
+                    }}
                     activeOpacity={0.75}
                   >
-                    <View style={[styles.guideCardHeader, { flexDirection }]}>
-                      <View style={styles.guideStepBadge}>
-                        <Text style={styles.guideStepNumber}>{step.stepNumber}</Text>
+                    <View style={[styles.modalStepRow, { flexDirection }]}>
+                      <View style={styles.modalStepNumberBadge}>
+                        <Text style={styles.modalStepNumberText}>{step.stepNumber}</Text>
                       </View>
-                      <View style={styles.guideIconContainer}>
-                        <Ionicons name={iconName} size={20} color={colors.primary} />
+                      <View style={styles.modalStepIconCircle}>
+                        <Ionicons name={iconName} size={18} color="#9E5A38" />
                       </View>
-                      <Text style={[styles.guideStepTitle, { textAlign, flex: 1 }]}>
-                        {step.title}
-                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.modalStepItemTitle, { textAlign }]}>
+                          {step.title}
+                        </Text>
+                        <Text style={[styles.modalStepItemDesc, { textAlign }]}>
+                          {step.description}
+                        </Text>
+                      </View>
                       <Ionicons
                         name={isRTL ? 'chevron-back' : 'chevron-forward'}
-                        size={18}
-                        color={colors.textSecondary}
+                        size={16}
+                        color="#786F66"
                       />
                     </View>
-                    <Text style={[styles.guideStepDescription, { textAlign }]}>
-                      {step.description}
-                    </Text>
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
-
-          {/* Quick Actions Shortcuts */}
-          <View style={styles.quickActionsSection}>
-            <Text style={[styles.sectionTitle, { textAlign, marginBottom: 12 }]}>
-              {t.home.quickActionsTitle}
-            </Text>
-            <View style={styles.actionGrid}>
-              {/* Add Item Card */}
-              <TouchableOpacity
-                style={styles.actionCard}
-                onPress={() => router.push('/add-item')}
-                activeOpacity={0.75}
-              >
-                <View style={[styles.actionCardRow, { flexDirection }]}>
-                  <View style={[styles.actionIconCircle, { backgroundColor: '#EFF6FF' }]}>
-                    <Ionicons name="camera-outline" size={22} color={colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.actionCardTitle, { textAlign }]}>
-                      {t.home.actions.addItem}
-                    </Text>
-                    <Text style={[styles.actionCardDesc, { textAlign }]}>
-                      {t.home.actions.addItemDesc}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* My Closet Card */}
-              <TouchableOpacity
-                style={styles.actionCard}
-                onPress={() => router.push('/closet')}
-                activeOpacity={0.75}
-              >
-                <View style={[styles.actionCardRow, { flexDirection }]}>
-                  <View style={[styles.actionIconCircle, { backgroundColor: '#F5F3FF' }]}>
-                    <Ionicons name="shirt-outline" size={22} color={colors.secondary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.actionCardTitle, { textAlign }]}>
-                      {t.home.actions.myCloset}
-                    </Text>
-                    <Text style={[styles.actionCardDesc, { textAlign }]}>
-                      {t.home.actions.myClosetDesc}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Pro Tips Section */}
-          <View style={styles.proTipsSection}>
-            <Text style={[styles.sectionTitle, { textAlign, marginBottom: 12 }]}>
-              {t.home.proTipsTitle}
-            </Text>
-            <View style={styles.tipsList}>
-              {t.home.proTips.map((tip, idx) => {
-                const tipIcon = getTipIcon(tip.icon);
-                return (
-                  <View key={idx} style={styles.tipCard}>
-                    <View style={[styles.tipCardRow, { flexDirection }]}>
-                      <View style={styles.tipIconBadge}>
-                        <Ionicons name={tipIcon} size={18} color="#D97706" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.tipTitle, { textAlign }]}>
-                          {tip.title}
-                        </Text>
-                        <Text style={[styles.tipDescription, { textAlign }]}>
-                          {tip.description}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -315,302 +311,264 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#FAF6EE',
   },
   safeArea: {
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 40,
   },
-  header: {
-    marginBottom: 20,
-  },
-  greetingRow: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  greeting: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.4,
-  },
-  subtitle: {
-    fontSize: 15,
-    marginTop: 4,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
 
-  // Hero AI Stylist Card
-  heroBanner: {
-    backgroundColor: '#1E1B4B',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 24,
-    shadowColor: '#312E81',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  heroBadgeRow: {
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  aiBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#EDE9FE',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  aiBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#7C3AED',
-  },
-  heroTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    marginBottom: 6,
-  },
-  heroSubtitle: {
-    fontSize: 13,
-    color: '#C7D2FE',
-    lineHeight: 18,
+  // 1. Header Styles
+  headerContainer: {
     marginBottom: 16,
   },
-  heroButton: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+  headerTopRow: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  greetingWrapper: {
+    flex: 1,
+  },
+  greetingText: {
+    fontFamily: 'Assistant_800ExtraBold',
+    fontSize: 34,
+    lineHeight: 40,
+    fontWeight: '800',
+    color: '#1E1610',
+    letterSpacing: -0.5,
+  },
+  infoIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#F7F1E7',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-  },
-  heroButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  heroBtnIconLTR: {
-    marginRight: 2,
-  },
-  heroBtnIconRTL: {
-    marginLeft: 2,
-  },
-  arrowIconLTR: {
-    marginLeft: 4,
-  },
-  arrowIconRTL: {
-    marginRight: 4,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
   },
 
-  // Stats Counters
-  sectionHeader: {
-    marginBottom: 10,
+  // 2. Conveyor Belt Section
+  conveyorSection: {
+    marginBottom: 18,
+    marginHorizontal: -20, // stretch edge-to-edge for true runway feel
   },
-  sectionTitle: {
+
+  // 3. Framed Hero Card & CTA (Warm Cinnamon & Cashmere Luxury)
+  heroFrameCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+    shadowColor: '#9E5A38',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  heroFrameHeader: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  heroFrameLabelBadge: {
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F7EFE4',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5DACB',
+  },
+  heroFrameLabelText: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#9E5A38',
+    letterSpacing: 0.3,
+  },
+  ctaButtonWrapper: {
+    borderRadius: 16,
+    shadowColor: '#9E5A38',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  heroGradientButton: {
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#B36D48',
+  },
+  ctaIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FAF6EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+  },
+  heroCTAButtonText: {
+    fontFamily: 'Assistant_700Bold',
+    color: '#FAF6EE',
     fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
-  sectionSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 2,
+
+  // 4. Refined Elevated Stats Cards (Larger Legible Typography)
+  statsSection: {
+    marginBottom: 20,
   },
-  statsRow: {
-    gap: 12,
-    marginBottom: 24,
+  statsCardsRow: {
+    gap: 10,
   },
   statCard: {
     flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
-  },
-  iconCircle: {
-    width: 36,
-    height: 36,
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    paddingVertical: 16,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
-  },
-  primaryIconCircle: {
-    backgroundColor: 'rgba(37, 99, 235, 0.1)',
-  },
-  successIconCircle: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-  },
-  warningIconCircle: {
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
-  },
-  statValue: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-
-  // Interactive Guide Section
-  guideSection: {
-    marginBottom: 24,
-  },
-  guideHeader: {
-    marginBottom: 14,
-  },
-  guideStepsContainer: {
-    gap: 12,
-  },
-  guideCard: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 16,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
+    borderColor: '#EDE6DA',
+    shadowColor: '#9E5A38',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 2,
   },
-  guideCardHeader: {
+  statAddActionCard: {
+    backgroundColor: '#F7F1E7',
+    borderColor: '#DDCFBC',
+    borderStyle: 'dashed',
+  },
+  statIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  statNumberText: {
+    fontFamily: 'Assistant_800ExtraBold',
+    fontSize: 27,
+    lineHeight: 31,
+    fontWeight: '800',
+    color: '#1E1610',
+  },
+  statLabelText: {
+    fontFamily: 'Assistant_600SemiBold',
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#786F66',
+    marginTop: 3,
+  },
+
+  // 5. Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(30, 22, 16, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  guideModalContainer: {
+    backgroundColor: '#FAF6EE',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    maxHeight: '80%',
+  },
+  guideModalHeader: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  guideModalTitle: {
+    fontFamily: 'Assistant_800ExtraBold',
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#1E1610',
+  },
+  guideModalSubtitle: {
+    fontFamily: 'Assistant_500Medium',
+    fontSize: 15,
+    color: '#786F66',
+    marginTop: 2,
+  },
+  guideModalCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F7F1E7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+  },
+  guideModalScroll: {
+    marginTop: 4,
+  },
+  modalStepCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#EDE6DA',
+  },
+  modalStepRow: {
     alignItems: 'center',
     gap: 10,
-    marginBottom: 8,
   },
-  guideStepBadge: {
-    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+  modalStepNumberBadge: {
+    backgroundColor: '#F7EFE4',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
   },
-  guideStepNumber: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-  guideIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guideStepTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  guideStepDescription: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 19,
-    paddingHorizontal: 2,
-  },
-
-  // Quick Actions Section
-  quickActionsSection: {
-    marginBottom: 24,
-  },
-  actionGrid: {
-    gap: 12,
-  },
-  actionCard: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 5,
-    elevation: 1,
-  },
-  actionCardRow: {
-    alignItems: 'center',
-    gap: 14,
-  },
-  actionIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 2,
-  },
-  actionCardDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-
-  // Pro Tips Section
-  proTipsSection: {
-    marginBottom: 16,
-  },
-  tipsList: {
-    gap: 10,
-  },
-  tipCard: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#FEF3C7',
-  },
-  tipCardRow: {
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  tipIconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FDE68A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  tipTitle: {
+  modalStepNumberText: {
+    fontFamily: 'Assistant_800ExtraBold',
     fontSize: 14,
-    fontWeight: '700',
-    color: '#92400E',
-    marginBottom: 2,
+    fontWeight: '800',
+    color: '#9E5A38',
   },
-  tipDescription: {
-    fontSize: 12,
-    color: '#B45309',
-    lineHeight: 17,
+  modalStepIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FAF6EE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalStepItemTitle: {
+    fontFamily: 'Assistant_700Bold',
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1E1610',
+  },
+  modalStepItemDesc: {
+    fontFamily: 'Assistant_400Regular',
+    fontSize: 14,
+    color: '#786F66',
+    lineHeight: 19,
+    marginTop: 2,
   },
 });

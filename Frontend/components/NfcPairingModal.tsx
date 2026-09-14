@@ -63,8 +63,8 @@ export function NfcPairingModal({
   const pulseOpacity = useRef(new Animated.Value(0.6)).current;
 
   // Polling timers
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPairingRef = useRef<boolean>(false);
 
   // Keep ref updated

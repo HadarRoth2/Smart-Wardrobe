@@ -16,6 +16,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { SmartShoppingCard } from '@/components/gap-analysis/SmartShoppingCard';
 import { OutfitPreviewModal } from '@/components/gap-analysis/OutfitPreviewModal';
 import { OrphanSelectorCarousel } from '@/components/gap-analysis/OrphanSelectorCarousel';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { useGapAnalysis } from '@/hooks/useGapAnalysis';
 import { RecommendedAdditionOut, Language, formatItemName } from '@/services/gapAnalysisApi';
 
@@ -110,16 +111,7 @@ export default function AnalyticsScreen() {
           </View>
 
           {/* Language Switcher Toggle Button */}
-          <TouchableOpacity
-            style={[styles.langButton, isHe && styles.rowReverse]}
-            onPress={toggleLanguage}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="globe-outline" size={15} color={colors.primary} />
-            <Text style={[styles.langButtonText, isHe ? { marginRight: 4 } : { marginLeft: 4 }]}>
-              {isHe ? 'English' : 'עברית'}
-            </Text>
-          </TouchableOpacity>
+          <LanguageToggle />
         </View>
 
         <ScrollView

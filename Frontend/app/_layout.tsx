@@ -4,6 +4,21 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import 'react-native-reanimated';
+import {
+  useFonts,
+  Assistant_400Regular,
+  Assistant_500Medium,
+  Assistant_600SemiBold,
+  Assistant_700Bold,
+  Assistant_800ExtraBold,
+} from '@expo-google-fonts/assistant';
+import {
+  Heebo_400Regular,
+  Heebo_500Medium,
+  Heebo_700Bold,
+  Heebo_800ExtraBold,
+  Heebo_900Black,
+} from '@expo-google-fonts/heebo';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -36,7 +51,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <View style={guardStyles.loadingContainer}>
-        <ActivityIndicator size="large" color="#111827" />
+        <ActivityIndicator size="large" color="#9E5A38" />
       </View>
     );
   }
@@ -47,7 +62,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 const guardStyles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#F8F9FA', // Themed slate-50 background
+    backgroundColor: '#FAF6EE',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -55,6 +70,27 @@ const guardStyles = StyleSheet.create({
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+
+  const [fontsLoaded] = useFonts({
+    Assistant_400Regular,
+    Assistant_500Medium,
+    Assistant_600SemiBold,
+    Assistant_700Bold,
+    Assistant_800ExtraBold,
+    Heebo_400Regular,
+    Heebo_500Medium,
+    Heebo_700Bold,
+    Heebo_800ExtraBold,
+    Heebo_900Black,
+  });
+
+  if (!fontsLoaded) {
+    return (
+      <View style={guardStyles.loadingContainer}>
+        <ActivityIndicator size="large" color="#9E5A38" />
+      </View>
+    );
+  }
 
   return (
     <LanguageProvider>
