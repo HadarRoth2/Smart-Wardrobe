@@ -45,18 +45,23 @@ export async function apiClient(
   };
 
   console.log(`apiClient: Sending authenticated request [${mergedOptions.method || 'GET'}] to: ${url}`);
-  const response = await fetch(url, mergedOptions);
+  
+  try {
+    const response = await fetch(url, mergedOptions);
 
-
-  if (response.status === 401) {
-    console.warn('apiClient: Received 401 Unauthorized status code. Logging out user...');
-    try {
-      // signOut will clean SecureStore and trigger AuthGuard redirect back to Login automatically
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.error('apiClient: Failed to sign out on 401:', err);
+    if (response.status === 401) {
+      console.warn('apiClient: Received 401 Unauthorized status code. Logging out user...');
+      try {
+        // signOut will clean SecureStore and trigger AuthGuard redirect back to Login automatically
+        await supabase.auth.signOut();
+      } catch (err) {
+        console.error('apiClient: Failed to sign out on 401:', err);
+      }
     }
-  }
 
-  return response;
+    return response;
+  } catch (netErr: any) {
+    console.error(`apiClient: Network request failed for ${url}. Ensure backend is running at ${API_BASE_URL}:`, netErr);
+    throw netErr;
+  }
 }

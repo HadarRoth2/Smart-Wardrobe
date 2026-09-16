@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/constants/colors';
 import { OutfitItem } from '@/services/recommendationApi';
@@ -59,7 +60,10 @@ export const OutfitCollageCanvas: React.FC<OutfitCollageCanvasProps> = ({
             <Image
               source={{ uri: item.image_url }}
               style={styles.itemImage}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              priority="high"
+              transition={120}
             />
           ) : (
             <View style={[styles.colorPlaceholder, { backgroundColor: item.color_hex || colors.border }]}>

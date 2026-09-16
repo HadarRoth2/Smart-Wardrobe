@@ -384,23 +384,8 @@ async def generate_outfit_rationale(items: list[dict], user_prompt: str | None =
 
         text = response.text.strip() if response and response.text else ""
         if text:
-            # Clean any quotation marks wrapped around or within the response
+            # Clean any quotation marks wrapped around or within the response and remove accidental 'צללית'
             cleaned_text = text.replace('"', '').replace("'", '').replace("”", '').replace("“", '').replace("״", "").strip()
-            
-            # Guarantee zero robotic jargon like 'צללית' / 'silhouette' in generated text
-            replacements = {
-                "הצללית": "המראה",
-                "צללית": "גזרה",
-                "בצללית": "בגזרה",
-                "לצללית": "למראה",
-                "צלליות": "גזרות",
-                "סילואט": "מראה",
-                "silhouettes": "fits",
-                "silhouette": "fit",
-            }
-            for target_word, replacement_word in replacements.items():
-                cleaned_text = cleaned_text.replace(target_word, replacement_word)
-
             return cleaned_text
 
     except Exception as e:

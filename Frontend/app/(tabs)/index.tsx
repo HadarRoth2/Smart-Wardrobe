@@ -15,6 +15,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { colors } from '@/constants/colors';
+import { Image } from 'expo-image';
 import { fetchClothingItems, ClothingItem } from '@/services/clothesApi';
 import { useLanguage } from '@/context/LanguageContext';
 import { ItemDetailModal } from '@/components/ItemDetailModal';
@@ -36,6 +37,11 @@ export default function HomeScreen() {
       setItems(fetchedItems || []);
       setInClosetCount(fetchedItems.filter((item) => item.is_in_closet).length);
       setInLaundryCount(fetchedItems.filter((item) => !item.is_in_closet).length);
+
+      const urls = (fetchedItems || []).map((it) => it.image_url).filter(Boolean);
+      if (urls.length > 0) {
+        Image.prefetch(urls);
+      }
     } catch (err) {
       console.warn('Failed to load wardrobe data for home screen:', err);
     }

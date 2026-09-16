@@ -145,7 +145,9 @@ export const WardrobeConveyor: React.FC<WardrobeConveyorProps> = ({
                   source={{ uri: item.image_url }}
                   style={styles.garmentImage}
                   contentFit="contain"
-                  transition={200}
+                  cachePolicy="memory-disk"
+                  priority="high"
+                  transition={150}
                 />
               ) : (
                 <View style={styles.placeholderContainer}>

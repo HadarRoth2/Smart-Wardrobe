@@ -7,7 +7,7 @@ export interface AuthContextType {
   session: Session | null;
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: Error | null; user: User | null }>;
+  signUp: (email: string, password: string, gender?: 'women' | 'men') => Promise<{ error: Error | null; user: User | null }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
 }
@@ -56,9 +56,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (email: string, password: string, gender: 'women' | 'men' = 'women') => {
     try {
-      const { data: { user }, error } = await supabase.auth.signUp({ email, password });
+      const { data: { user }, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            gender,
+          },
+        },
+      });
+
+      if (user && !error) {
+        // Direct sync to public.users in PostgreSQL
+        try {
+          await supabase.from('users').upsert({
+            id: user.id,
+            email: email,
+            gender: gender,
+            password_hash: 'supabase_authenticated',
+          });
+        } catch (dbErr) {
+          console.warn('Note: public.users will sync automatically on first request:', dbErr);
+        }
+      }
+
       return { 
         error: error ? new Error(error.message) : null,
         user 

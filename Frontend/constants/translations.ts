@@ -56,6 +56,9 @@ export interface TranslationDictionary {
     logout: string;
     logoutConfirm: string;
     logoutConfirmDesc: string;
+    genderLabel: string;
+    genderFemale: string;
+    genderMale: string;
     validation: {
       invalidEmail: string;
       passwordLength: string;
@@ -373,6 +376,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       logout: 'Log Out',
       logoutConfirm: 'Log Out',
       logoutConfirmDesc: 'Are you sure you want to log out of your account?',
+      genderLabel: 'Select Gender',
+      genderFemale: 'Women',
+      genderMale: 'Men',
       validation: {
         invalidEmail: 'Please enter a valid email address',
         passwordLength: 'Password must be at least 6 characters',
@@ -724,6 +730,9 @@ export const translations: Record<Language, TranslationDictionary> = {
       logout: 'התנתקות',
       logoutConfirm: 'התנתקות',
       logoutConfirmDesc: 'האם את/ה בטוח/ה שברצונך להתנתק מהחשבון?',
+      genderLabel: 'בחירת מגדר',
+      genderFemale: 'אישה',
+      genderMale: 'גבר',
       validation: {
         invalidEmail: 'נא להזין כתובת אימייל תקינה',
         passwordLength: 'הסיסמה חייבת להכיל לפחות 6 תווים',

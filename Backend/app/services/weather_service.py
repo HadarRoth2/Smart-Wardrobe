@@ -1,12 +1,17 @@
+import time
 import httpx
 import logging
-from typing import Optional
+from typing import Optional, Dict, Tuple
 from app.schemas.weather import WeatherData
 
 logger = logging.getLogger(__name__)
 
 # Rainy/drizzly/stormy weather interpretative WMO codes
 RAIN_CODES = {51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99}
+
+# In-memory TTL Cache: (lat_rounded, lon_rounded, target_time_str) -> (timestamp, WeatherData)
+_WEATHER_CACHE: Dict[Tuple[float, float, Optional[str]], Tuple[float, WeatherData]] = {}
+_CACHE_TTL_SECONDS = 900  # 15 minutes TTL
 
 def extract_forecast_for_time(hourly_data: dict, target_time_str: Optional[str]) -> Optional[WeatherData]:
     """
@@ -79,6 +84,15 @@ async def get_live_weather(
     
     Falls back to a standard default state (20°C, clear skies, 'light' outerwear) on timeouts or network errors.
     """
+    # Check in-memory cache first
+    cache_key = (round(latitude, 2), round(longitude, 2), target_time_str)
+    now_ts = time.time()
+    if cache_key in _WEATHER_CACHE:
+        cached_ts, cached_data = _WEATHER_CACHE[cache_key]
+        if now_ts - cached_ts < _CACHE_TTL_SECONDS:
+            logger.info(f"WeatherService: Returning cached weather for {cache_key} (age: {int(now_ts - cached_ts)}s)")
+            return cached_data
+
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
         "latitude": latitude,
@@ -100,6 +114,7 @@ async def get_live_weather(
                 forecast_weather = extract_forecast_for_time(data.get("hourly", {}), target_time_str)
                 if forecast_weather:
                     logger.info(f"WeatherService: Successfully extracted forecast for {target_time_str} (Temp: {forecast_weather.temperature}°C)")
+                    _WEATHER_CACHE[cache_key] = (now_ts, forecast_weather)
                     return forecast_weather
 
             # 2. Otherwise use the current weather
@@ -135,7 +150,7 @@ async def get_live_weather(
     else:
         outerwear_tier = "medium"
 
-    return WeatherData(
+    result_weather = WeatherData(
         temperature=temp,
         apparent_temperature=apparent_temp,
         precipitation=precipitation,
@@ -143,3 +158,5 @@ async def get_live_weather(
         is_rainy=is_rainy,
         outerwear_tier=outerwear_tier
     )
+    _WEATHER_CACHE[cache_key] = (now_ts, result_weather)
+    return result_weather

@@ -14,8 +14,8 @@ import {
   Alert,
   RefreshControl,
   Modal,
-  Image,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -110,6 +110,24 @@ export default function OutfitsScreen() {
     recordSwap,
   } = usePersonalization({ onShowToast: showToast });
 
+  const prefetchOutfitImages = (outfitList: OutfitRecommendation[]) => {
+    try {
+      const urls: string[] = [];
+      outfitList.forEach((outfit) => {
+        outfit.items.forEach((it) => {
+          if (it.image_url) {
+            urls.push(it.image_url);
+          }
+        });
+      });
+      if (urls.length > 0) {
+        Image.prefetch(urls);
+      }
+    } catch {
+      // Non-blocking background prefetch
+    }
+  };
+
   const deduplicateOutfits = (rawOutfits: OutfitRecommendation[]): OutfitRecommendation[] => {
     const seen = new Set<string>();
     const unique: OutfitRecommendation[] = [];
@@ -120,6 +138,7 @@ export default function OutfitsScreen() {
         unique.push(o);
       }
     }
+    prefetchOutfitImages(unique);
     return unique;
   };
 
@@ -409,42 +428,57 @@ export default function OutfitsScreen() {
 
   const handleToggleFavorite = async () => {
     if (!currentOutfit) return;
+
+    const currentItemIds = currentOutfit.items.map((item) => item.id);
+    const sortedCurrentKey = [...currentItemIds].sort().join(',');
+    const isFav = isCurrentOutfitFavorited();
+
+    // 1. Instant Haptic & Toast Feedback (0ms)
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    showToast(!isFav ? `${t.outfits.toolbar.favorited} ❤️` : `${t.common.success}`);
+
+    // 2. Optimistic State Update for Instant Heart Color Toggle
+    const previousFavorites = [...dbFavorites];
+    if (!isFav) {
+      // Optimistically add to dbFavorites so heart turns red immediately
+      const newFavEntry = {
+        id: `temp-${Date.now()}`,
+        items: currentOutfit.items,
+        total_score: currentOutfit.total_score,
+        rationale: currentOutfit.rationale,
+      };
+      setDbFavorites((prev) => [newFavEntry, ...prev]);
+    } else {
+      // Optimistically remove from dbFavorites so heart turns gray immediately
+      setDbFavorites((prev) =>
+        prev.filter((fav) => fav.items.map((it: any) => it.id).sort().join(',') !== sortedCurrentKey)
+      );
+      if (activeTab === 'saved') {
+        const updatedOutfits = outfits.filter(
+          (o) => o.items.map((it: any) => it.id).sort().join(',') !== sortedCurrentKey
+        );
+        setOutfits(updatedOutfits);
+        if (activeOutfitIndex >= updatedOutfits.length) {
+          setActiveOutfitIndex(Math.max(0, updatedOutfits.length - 1));
+        }
+      }
+    }
+
+    // 3. Background server synchronization
     try {
-      const currentItemIds = currentOutfit.items.map(item => item.id);
-      const isFav = isCurrentOutfitFavorited();
-      
-      showToast(isFav ? `${t.common.loading}` : `${t.outfits.toolbar.favorited} ❤️`);
-      
-      const response = await toggleFavoriteOutfit({
+      await toggleFavoriteOutfit({
         item_ids: currentItemIds,
         total_score: currentOutfit.total_score,
         rationale: currentOutfit.rationale,
       });
 
+      // Silent sync with backend IDs
       const favList = await getFavoriteOutfits();
       setDbFavorites(favList);
-      
-      if (response.status === 'added') {
-        showToast(`${t.outfits.toolbar.favorited} ❤️`);
-      } else {
-        showToast(t.common.success);
-        if (activeTab === 'saved') {
-          const updatedOutfits = favList.map(fav => ({
-            items: fav.items,
-            template_type: fav.items.length === 2 ? 'one_piece' : 'standard',
-            total_score: fav.total_score,
-            edge_score: fav.total_score,
-            relevance_score: fav.total_score,
-            rationale: fav.rationale
-          }));
-          setOutfits(updatedOutfits);
-          if (activeOutfitIndex >= updatedOutfits.length) {
-            setActiveOutfitIndex(Math.max(0, updatedOutfits.length - 1));
-          }
-        }
-      }
     } catch (err: any) {
       console.warn('handleToggleFavorite failed:', err);
+      // Rollback state on error
+      setDbFavorites(previousFavorites);
       showToast(`${t.common.error} ❌`);
     }
   };
@@ -603,7 +637,10 @@ export default function OutfitsScreen() {
                                 styles.savedCollageItem,
                                 outfit.items.length === 2 && styles.savedCollageItemHalf
                               ]}
-                              resizeMode="contain"
+                              contentFit="contain"
+                              cachePolicy="memory-disk"
+                              priority="high"
+                              transition={100}
                             />
                           ))}
                         </View>
@@ -1009,7 +1046,10 @@ export default function OutfitsScreen() {
                       <Image
                         source={{ uri: selectedGarment.image_url }}
                         style={styles.garmentModalImage}
-                        resizeMode="contain"
+                        contentFit="contain"
+                        cachePolicy="memory-disk"
+                        priority="high"
+                        transition={120}
                       />
                     ) : (
                       <View

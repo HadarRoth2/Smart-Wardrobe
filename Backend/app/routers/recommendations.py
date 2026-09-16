@@ -4,7 +4,7 @@ FastAPI Router for Outfit Recommendations and Context Parsing.
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 from typing import List, Optional
 
@@ -118,7 +118,7 @@ async def parse_styling_context(
         weather=weather_info,
         styling_context=styling_context,
         weather_display_note_he=note,
-        timestamp=datetime.utcnow().isoformat() + "Z"
+        timestamp=datetime.now(timezone.utc).isoformat()
     )
 
 
@@ -507,25 +507,14 @@ async def shuffle_outfit_slot(
     relevance_score = rel_sum / len(new_item_ids)
     total_score = edge_score * relevance_score
     
-    # Generate the updated stylist rationale for the new combination
-    new_items_data = []
-    for iid in new_item_ids:
-        it = items_map[iid]
-        new_items_data.append({
-            "id": str(it.id),
-            "name": it.name,
-            "category": it.category,
-            "color_hex": it.color_hex,
-            "style_tags": it.style_tags or []
-        })
-        
-    rationale = await generate_outfit_rationale(
-        new_items_data,
-        user_prompt=req.prompt,
-        language=req.language or "he",
-    )
-    
+    # Generate fast dynamic stylist rationale for the updated combination
     db_item = items_map[selected_node_id]
+    item_name = db_item.name or "פריט חלופי"
+    
+    if req.language == "en":
+        rationale = f"Updated outfit: swapped to {item_name} for a balanced, harmonious look with high style compatibility."
+    else:
+        rationale = f"שילוב מעודכן: הוחלף ל{item_name} לשמירה על התאמה הרמונית ומדויקת עם שאר פריטי הלוק."
     return ShuffleSlotResponse(
         replacement_item=OutfitItemResponse(
             id=str(db_item.id),

@@ -36,6 +36,7 @@ async def get_wardrobe_gap_analysis(
     season: Optional[str] = Query(default="all", description="Target season filter (e.g. summer, winter, all_season, all)"),
     target_category: Optional[str] = Query(default=None, description="Filter candidate recommendations by master_category (tops, bottoms, outerwear, shoes)"),
     target_orphan_id: Optional[str] = Query(default=None, description="Filter recommendations to specifically rescue this target orphan closet item"),
+    gender: Optional[str] = Query(default=None, description="Optional target gender filter override ('women', 'men')"),
     sort_by: Optional[str] = Query(default="gap_score", description="Sorting field: 'gap_score', 'delta_cliques', or 'rescued_orphans'"),
     order: Optional[str] = Query(default="desc", description="Sorting order: 'desc' or 'asc'"),
     page: int = Query(default=1, ge=1, description="Page number for pagination"),
@@ -141,7 +142,21 @@ async def get_wardrobe_gap_analysis(
 
     # 4. Fetch candidate catalog items from DB with vector deduplication
     user_record = await db.get(User, user_uuid)
-    target_gender = user_record.gender if user_record and hasattr(user_record, 'gender') and user_record.gender else "women"
+    if not user_record:
+        user_record = User(
+            id=user_uuid,
+            email=f"user_{user_uuid}@smartwardrobe.app",
+            password_hash="supabase_authenticated",
+            gender=gender if gender else "women",
+        )
+        db.add(user_record)
+        await db.commit()
+    elif gender and user_record.gender != gender:
+        user_record.gender = gender
+        await db.commit()
+
+    db_gender = user_record.gender if user_record and hasattr(user_record, 'gender') and user_record.gender else "women"
+    target_gender = gender.lower().strip() if (gender and gender.lower().strip() in ["women", "men", "unisex"]) else db_gender
 
     raw_candidates = await CandidateRetrievalService.get_filtered_candidates(
         db=db,

@@ -322,8 +322,20 @@ class OutfitRecommendationEngine:
                 heapq.heappush(candidate_heap, item)
             elif score > candidate_heap[0][0]:
                 heapq.heapreplace(candidate_heap, item)
+        # Extract layer constraints from styling context
+        layer_constraints = None
+        if styling_context:
+            if isinstance(styling_context, dict):
+                layer_constraints = styling_context.get("layer_constraints")
+            elif hasattr(styling_context, "layer_constraints"):
+                layer_constraints = styling_context.layer_constraints
 
-        has_outerwear = bool(outerwears)
+        # In single_layer conditions (e.g. warm/hot/summer weather >= 24°C / 31°C), NEVER attach outerwear unless require_outerwear is explicitly True
+        allow_outerwear = bool(outerwears)
+        if layer_constraints == "single_layer" and not require_outerwear:
+            allow_outerwear = False
+
+        has_outerwear = allow_outerwear
 
         # -------------------------------------------------------------
         # 1. Standard Template Candidates (Tops + Bottoms + Shoes (+ Outerwear))

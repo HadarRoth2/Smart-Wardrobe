@@ -34,6 +34,7 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [gender, setGender] = useState<'women' | 'men'>('women');
   
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -86,7 +87,7 @@ export default function RegisterScreen() {
     setIsLoading(true);
 
     try {
-      const { error } = await signUp(email, password);
+      const { error } = await signUp(email, password, gender);
       setIsLoading(false);
       
       if (error) {
@@ -182,6 +183,62 @@ export default function RegisterScreen() {
                   />
                 </View>
                 {emailError && <Text style={[styles.errorText, { textAlign }]}>{emailError}</Text>}
+              </View>
+
+              {/* Gender Selection */}
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { textAlign }]}>{t.auth.genderLabel}</Text>
+                <View style={[styles.genderRow, { flexDirection }]}>
+                  <TouchableOpacity
+                    style={[
+                      styles.genderOption,
+                      gender === 'women' && styles.genderOptionActive,
+                    ]}
+                    onPress={() => setGender('women')}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    <Ionicons
+                      name="woman-outline"
+                      size={20}
+                      color={gender === 'women' ? '#9E5A38' : '#64748B'}
+                      style={styles.genderIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.genderText,
+                        gender === 'women' && styles.genderTextActive,
+                      ]}
+                    >
+                      {t.auth.genderFemale}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.genderOption,
+                      gender === 'men' && styles.genderOptionActive,
+                    ]}
+                    onPress={() => setGender('men')}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    <Ionicons
+                      name="man-outline"
+                      size={20}
+                      color={gender === 'men' ? '#9E5A38' : '#64748B'}
+                      style={styles.genderIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.genderText,
+                        gender === 'men' && styles.genderTextActive,
+                      ]}
+                    >
+                      {t.auth.genderMale}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {/* Password Input */}
@@ -420,6 +477,39 @@ const styles = StyleSheet.create({
   strengthLabel: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  genderRow: {
+    gap: 12,
+    marginTop: 4,
+  },
+  genderOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 48,
+    backgroundColor: '#FAF6EE',
+    borderWidth: 1.5,
+    borderColor: '#EDE6DA',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+  },
+  genderOptionActive: {
+    borderColor: '#9E5A38',
+    backgroundColor: '#F5EFEB',
+  },
+  genderIcon: {
+    marginHorizontal: 6,
+  },
+  genderText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#64748B',
+    fontFamily: Platform.OS === 'ios' ? 'System' : 'Assistant_600SemiBold',
+  },
+  genderTextActive: {
+    color: '#9E5A38',
+    fontWeight: '700',
   },
   primaryButton: {
     backgroundColor: colors.primary,

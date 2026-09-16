@@ -164,7 +164,7 @@ export async function updateClothingStatus(
   status: 'in_wardrobe' | 'in_laundry' | string,
   log_wear: boolean = false
 ): Promise<ClothingItem> {
-  const response = await apiClient(`/api/clothing/${id}/status`, {
+  const response = await apiClient(`/api/clothes/${id}/status`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -183,7 +183,7 @@ export async function pairNfcTag(
   id: string,
   nfc_uid: string
 ): Promise<ClothingItem> {
-  const response = await apiClient(`/api/clothing/${id}/pair-nfc`, {
+  const response = await apiClient(`/api/clothes/${id}/pair-nfc`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -245,4 +245,58 @@ export async function clearUnpairedNfcTag(nfc_uid?: string): Promise<{ status: s
 
   return handleResponse<{ status: string }>(response);
 }
+
+export interface ClothingAnalysisResponse {
+  image_url: string;
+  name: string;
+  category: string;
+  color_hex: string;
+  season: string;
+  style_tags: string[];
+  embedding: number[];
+}
+
+/**
+ * Uploads a local image file URI to the FastAPI backend analyze pipeline.
+ * 
+ * @param imageUri Local file URI from expo-image-picker
+ * @returns Promise<ClothingAnalysisResponse>
+ */
+export async function analyzeClothingImage(imageUri: string): Promise<ClothingAnalysisResponse> {
+  try {
+    const filename = imageUri.split('/').pop() || 'clothing_upload.png';
+
+    // Deduce file type from extension
+    const match = /\.(\w+)$/.exec(filename);
+    const type = match ? `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}` : 'image/png';
+
+    // Construct multi-part Form Data payload
+    const formData = new FormData();
+    try {
+      const res = await fetch(imageUri);
+      const rawBlob = await res.blob();
+      formData.append('file', rawBlob, filename);
+    } catch {
+      formData.append('file', {
+        uri: imageUri,
+        name: filename,
+        type: type || 'image/jpeg',
+      } as any);
+    }
+
+    const response = await apiClient('/api/clothes/analyze', {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'Accept': 'application/json',
+      },
+    });
+
+    return handleResponse<ClothingAnalysisResponse>(response);
+  } catch (error: any) {
+    console.error('Error in analyzeClothingImage service:', error);
+    throw error;
+  }
+}
+
 

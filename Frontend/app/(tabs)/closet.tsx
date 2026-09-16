@@ -107,6 +107,10 @@ export default function ClosetScreen() {
       const data = await fetchClothingItems(undefined);
       if (Date.now() - lastLocalUpdate.current >= 5000) {
         setItems(data || []);
+        const urls = (data || []).map((it) => it.image_url).filter(Boolean);
+        if (urls.length > 0) {
+          Image.prefetch(urls);
+        }
       }
       if (isPullToRefresh) {
         triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
@@ -219,7 +223,9 @@ export default function ClosetScreen() {
             source={{ uri: item.image_url }}
             style={[styles.itemImage, isLaundry && styles.itemImageLaundry]}
             contentFit="contain"
-            transition={200}
+            cachePolicy="memory-disk"
+            priority="high"
+            transition={150}
           />
 
           {/* Sleek Minimalist Floating Pill for In Laundry Items */}

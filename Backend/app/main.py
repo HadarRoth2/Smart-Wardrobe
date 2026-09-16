@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR DEFAULT 'women';"))
         
     # Preload CLIP model during startup to optimize first-request latency
     try:
@@ -41,8 +42,16 @@ async def lifespan(app: FastAPI):
         startup_logger.info("[STARTUP] CLIP model preloaded successfully.")
 
         startup_logger.info("[STARTUP] Preloading Compatibility Scorer model...")
-        await asyncio.to_thread(get_compatibility_model)
+        compat_model = await asyncio.to_thread(get_compatibility_model)
         startup_logger.info("[STARTUP] Compatibility Scorer model preloaded successfully.")
+
+        # Warm-up inference on dummy input for zero-latency first request
+        import torch
+        with torch.no_grad():
+            dummy_vec_a = torch.zeros((1, 512), dtype=torch.float32)
+            dummy_vec_b = torch.zeros((1, 512), dtype=torch.float32)
+            _ = compat_model(dummy_vec_a, dummy_vec_b)
+        startup_logger.info("[STARTUP] Compatibility Scorer model warmed up successfully.")
     except Exception as e:
         import logging
         startup_logger = logging.getLogger("app.main")

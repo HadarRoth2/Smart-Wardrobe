@@ -180,13 +180,13 @@ export function usePersonalization({ onShowToast }: UsePersonalizationProps = {}
       setIsLoggingWear(true);
       triggerHaptic('success');
 
-      // Optimistic wear state
+      // Optimistic wear state & instant toast feedback
       setWornOutfitKeys((prev) => new Set(prev).add(outfitKey));
       itemIds.forEach((id) => setWornItemIds((prev) => new Set(prev).add(id)));
+      onShowToast?.('הלוק נרשם כנלבש היום! 🎉');
 
       try {
         await logOutfitWear(itemIds, undefined, styleCategory);
-        onShowToast?.('הלוק נרשם כנלבש היום! 🎉');
         loadProfiles();
       } catch (err) {
         console.warn('usePersonalization: Outfit wear log failed:', err);
@@ -196,6 +196,13 @@ export function usePersonalization({ onShowToast }: UsePersonalizationProps = {}
           next.delete(outfitKey);
           return next;
         });
+        itemIds.forEach((id) =>
+          setWornItemIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          })
+        );
         onShowToast?.('שגיאה ברישום הלבישה ❌');
       } finally {
         setIsLoggingWear(false);
@@ -215,13 +222,13 @@ export function usePersonalization({ onShowToast }: UsePersonalizationProps = {}
       setLoggingItemId(itemId);
       triggerHaptic('medium');
 
-      // Optimistic item wear state
+      // Optimistic item wear state & instant toast feedback
       setWornItemIds((prev) => new Set(prev).add(itemId));
+      onShowToast?.('הפריט נרשם כנלבש היום! ✓');
 
       try {
         await logSingleItemWear(itemId, styleCategory);
         triggerHaptic('success');
-        onShowToast?.('הפריט נרשם כנלבש היום! ✓');
         loadProfiles();
       } catch (err) {
         console.warn('usePersonalization: Item wear log failed:', err);

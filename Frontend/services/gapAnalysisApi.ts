@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/apiClient';
 
-const FALLBACK_URL = 'http://172.20.10.4:8000';
+const FALLBACK_URL = 'http://localhost:8000';
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_URL;
 
 export function resolveImageUrl(url?: string | null): string | null {
@@ -99,6 +99,7 @@ export interface GapAnalysisQueryParams {
   season?: string;
   target_category?: string;
   target_orphan_id?: string;
+  gender?: string;
   sort_by?: 'gap_score' | 'delta_cliques' | 'rescued_orphans';
   order?: 'desc' | 'asc';
   page?: number;
@@ -116,6 +117,7 @@ export async function fetchGapAnalysis(
   if (params.season) queryParts.push(`season=${encodeURIComponent(params.season)}`);
   if (params.target_category) queryParts.push(`target_category=${encodeURIComponent(params.target_category)}`);
   if (params.target_orphan_id) queryParts.push(`target_orphan_id=${encodeURIComponent(params.target_orphan_id)}`);
+  if (params.gender) queryParts.push(`gender=${encodeURIComponent(params.gender)}`);
   if (params.sort_by) queryParts.push(`sort_by=${encodeURIComponent(params.sort_by)}`);
   if (params.order) queryParts.push(`order=${encodeURIComponent(params.order)}`);
   if (params.page !== undefined) queryParts.push(`page=${params.page}`);

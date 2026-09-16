@@ -51,6 +51,11 @@ class User(Base):
         String,
         nullable=False,
     )
+    gender = Column(
+        String,
+        nullable=True,
+        default="women",
+    )
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
